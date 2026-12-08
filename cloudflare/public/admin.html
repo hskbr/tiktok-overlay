@@ -39,6 +39,27 @@ button.danger{background:#991b1b;border:0}
 .pkg:last-child{border:0}
 .msg{padding:10px;border-radius:9px;background:#123526;margin:10px 0;font-size:12px}
 .hidden{display:none!important}
+.tabs{display:flex;gap:8px;margin:4px 0 14px}
+.tab{border-radius:999px;padding:9px 16px;background:var(--panel);color:#cfe8d8;border:1px solid var(--line);cursor:pointer;font-weight:800;font-size:13px}
+.tab.active{background:linear-gradient(135deg,#16a34a,#22c55e);color:#04120a;border-color:transparent}
+.deck-sizes{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
+.deck-sizes .lbl{color:var(--muted);font-size:12px;margin-right:4px}
+.size{border-radius:999px;padding:8px 16px;background:var(--panel);color:#cfe8d8;border:1px solid var(--line);cursor:pointer;font-weight:800}
+.size.active{background:linear-gradient(135deg,#16a34a,#22c55e);color:#04120a;border-color:transparent}
+.deck{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.tile{position:relative;border:1px solid var(--line);border-radius:16px;background:linear-gradient(145deg,#123526,#0b1d16);min-height:150px;padding:12px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:6px;text-align:center;cursor:pointer;color:white}
+.tile.empty{border-style:dashed;color:var(--muted)}
+.tile .plus{font-size:34px;color:var(--green2)}
+.tile img{width:100%;height:64px;object-fit:cover;border-radius:10px}
+.tile strong{font-size:14px}
+.tile small{color:var(--muted);font-size:11px}
+.tile .slot-actions{position:absolute;top:6px;right:6px;display:flex;gap:4px}
+.tile .slot-actions button{padding:4px 8px;font-size:11px;border-radius:8px;background:#07130fd9}
+.tile.fired{outline:2px solid var(--green2)}
+.picker{margin-top:14px;border:1px solid var(--line);border-radius:15px;padding:14px;background:var(--panel2)}
+.picker .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin-top:10px;max-height:320px;overflow:auto}
+.picker .opts button{text-align:left;padding:10px}
+@media(max-width:700px){.deck{grid-template-columns:repeat(2,1fr)}}
 a{color:#9cc1ff}
 .loading{opacity:.6;pointer-events:none}
 footer{max-width:1000px;margin:30px auto 0;padding:22px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.7}
@@ -58,9 +79,17 @@ footer b{color:var(--green2)}
 <div class="topbar"><button class="icon-btn" id="menuBtn" title="Mostrar / esconder menu">☰</button><span class="title">Arena LIVE Hub · Admin Master</span></div>
 <main class="wrap"><header><div><h1>Admin Master</h1><div class="muted">Gerencie a biblioteca global do Arena LIVE Hub.</div></div><div class="row"><a class="btn" href="/">PAINEL DE CONTROLE</a><button id="logout" class="hidden">SAIR</button></div></header>
 <section class="panel" id="login"><h2>Autenticação do administrador</h2><p class="hint">A senha é configurada como secret no Cloudflare Worker. Não fica gravada no site público.</p><div class="row"><input id="password" type="password" placeholder="Senha master" autocomplete="current-password"><button class="primary" id="loginBtn">ENTRAR</button></div><div id="loginMsg" class="hint"></div></section>
-<div id="app" class="hidden"><section class="panel"><h2>Instalar demonstração Arena LIVE</h2><p class="hint">Importa os 16 efeitos de demonstração (8 futebol + 8 presentes) para o R2 e registra o catálogo no D1.</p><button id="demo" class="primary">IMPORTAR ARENA LIVE DEMO</button></section>
+<div id="app" class="hidden">
+<div class="tabs"><button class="tab active" id="tabBtnLib">📚 Biblioteca</button><button class="tab" id="tabBtnDeck">🎛️ Modo Deck</button></div>
+<div id="tabBiblioteca"><section class="panel"><h2>Instalar demonstração Arena LIVE</h2><p class="hint">Importa os 16 efeitos de demonstração (8 futebol + 8 presentes) para o R2 e registra o catálogo no D1.</p><button id="demo" class="primary">IMPORTAR ARENA LIVE DEMO</button></section>
 <section class="panel"><h2>Importar novo pacote ZIP</h2><div class="row"><input id="zip" type="file" accept=".zip,application/zip"><button id="upload" class="primary">VALIDAR E IMPORTAR</button></div><p class="hint">Schema Overlay Package v1. Limite do pacote compactado: 15 MB. Até 250 animações e 2.500 arquivos. Importe somente pacotes confiáveis: o runtime HTML é executado em iframe sandbox.</p><p class="hint"><a href="/docs/PACOTES-IMPORTACAO.md">Documentação de pacotes</a> · <a href="/docs/overlay-package.schema.json">JSON Schema</a></p><div class="row"><button id="copyPrompt" class="primary">📋 COPIAR PROMPT PARA IA</button><span class="hint">Copia o prompt + schema para uma IA criar um pacote compatível com este sistema.</span></div></section>
-<section class="panel"><h2>Pacotes publicados</h2><div id="packages" class="hint">Carregando…</div></section><div id="appMsg" class="msg"></div></div></main>
+<section class="panel"><h2>Pacotes publicados</h2><div id="packages" class="hint">Carregando…</div></section></div>
+<div id="tabDeck" class="hidden"><section class="panel"><h2>Modo Deck — clique rápido</h2><p class="hint">Monte um deck com os efeitos que mais usa na live. Toque num tile para escolher o efeito; depois é só tocar no tile para disparar. Troque ou limpe quando quiser — o deck fica salvo neste navegador.</p>
+<div class="deck-sizes"><span class="lbl">Tamanho do deck:</span><button class="size active" data-size="8">8 tiles</button><button class="size" data-size="12">12 tiles</button><button class="size" data-size="16">16 tiles</button><button class="danger" id="clearDeck" style="margin-left:auto">LIMPAR DECK</button></div>
+<div id="deck" class="deck"></div>
+<div id="picker" class="picker hidden"><div class="row" style="justify-content:space-between"><strong id="pickerTitle">Escolher efeito</strong><button id="pickerCancel">CANCELAR</button></div><div class="opts" id="pickerOpts"></div></div>
+</section></div>
+<div id="appMsg" class="msg"></div></div></main>
 <footer><b>@sargentini</b> · Arena LIVE Hub — feito para a comunidade.<br>Comunidade independente de fãs de <b>FC Mobile</b>. O mesmo time. A mesma paixão pelo futebol.</footer>
 <script>
 const API=(window.APP_CONFIG?.API_BASE||'').replace(/\/$/,'');let token=localStorage.getItem('arena_admin_token')||'';const $=id=>document.getElementById(id);function headers(){return {'Authorization':'Bearer '+token}}function msg(t,login=false){(login?$('loginMsg'):$('appMsg')).textContent=t}
@@ -112,6 +141,67 @@ JSON.stringify(schema,null,2),
     btn.textContent='✓ PROMPT COPIADO';msg('Prompt + schema copiados. Cole em qualquer IA e peça o ZIP do pacote.');setTimeout(()=>btn.textContent='📋 COPIAR PROMPT PARA IA',3000);
   }catch(e){msg('Não foi possível copiar o prompt: '+e.message)}
 };
+/* ===== Modo Deck ===== */
+const NATIVE_DECK=[['explosao','Explosão dourada','Nativos'],['energia','Descarga elétrica','Nativos'],['confete','Chuva de confetes','Nativos'],['neon','Anel neon','Nativos'],['fogo','Impacto de fogo','Nativos']];
+let deck=JSON.parse(localStorage.getItem('arena_deck')||'null')||{size:8,slots:Array(8).fill(null)};
+let deckEffects=[],pickingSlot=-1;
+function saveDeck(){localStorage.setItem('arena_deck',JSON.stringify(deck))}
+function renderDeckSizes(){document.querySelectorAll('.size').forEach(b=>b.classList.toggle('active',Number(b.dataset.size)===deck.size))}
+function renderDeck(){
+  const grid=$('deck');grid.innerHTML='';
+  deck.slots.forEach((slot,i)=>{
+    const t=document.createElement('div');t.className='tile'+(slot?'':' empty');
+    if(!slot){
+      t.innerHTML='<div class="plus">＋</div><strong>Escolher efeito</strong><small>Tile '+(i+1)+'</small>';
+      t.onclick=()=>openPicker(i);
+    }else{
+      if(slot.preview){const img=document.createElement('img');img.src=API+'/media/'+encodeURIComponent(slot.package_id)+'/'+slot.preview.split('/').map(encodeURIComponent).join('/');img.alt='';t.appendChild(img)}
+      const nm=document.createElement('strong');nm.textContent=slot.name;
+      const sm=document.createElement('small');sm.textContent=(slot.category||'')+' · toque para disparar';t.append(nm,sm);
+      const acts=document.createElement('div');acts.className='slot-actions';
+      const swap=document.createElement('button');swap.textContent='Trocar';swap.onclick=e=>{e.stopPropagation();openPicker(i)};
+      const del=document.createElement('button');del.textContent='✕';del.title='Limpar tile';del.onclick=e=>{e.stopPropagation();deck.slots[i]=null;saveDeck();renderDeck();msg('Tile '+(i+1)+' limpo.')};
+      acts.append(swap,del);t.appendChild(acts);
+      t.onclick=()=>fireDeck(i,t);
+    }
+    grid.appendChild(t);
+  });
+}
+async function fireDeck(i,tile){
+  const slot=deck.slots[i];if(!slot)return;
+  try{
+    const body=slot.kind==='native'?{kind:'native',effect:slot.effect}:{kind:'library',package_id:slot.package_id,animation_id:slot.animation_id};
+    await req('/api/trigger',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    tile.classList.add('fired');setTimeout(()=>tile.classList.remove('fired'),600);
+    msg('Efeito enviado ao overlay: '+slot.name);
+  }catch(e){msg(e.message)}
+}
+function openPicker(i){
+  pickingSlot=i;$('pickerTitle').textContent='Escolher efeito para o tile '+(i+1);
+  const opts=$('pickerOpts');opts.innerHTML='';
+  if(!deckEffects.length){opts.innerHTML='<div class="hint">Nenhum efeito carregado. Verifique a conexão com a API.</div>'}
+  deckEffects.forEach(x=>{
+    const b=document.createElement('button');b.textContent=x.name+' · '+x.category;
+    b.onclick=()=>{deck.slots[pickingSlot]={kind:x.kind,name:x.name,category:x.category,package_id:x.package_id,animation_id:x.animation_id,effect:x.effect,preview:x.preview};saveDeck();$('picker').classList.add('hidden');renderDeck();msg('Tile '+(pickingSlot+1)+' configurado: '+x.name)};
+    opts.appendChild(b);
+  });
+  $('picker').classList.remove('hidden');$('picker').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+async function loadDeckEffects(){
+  try{
+    const d=await req('/api/catalog');
+    deckEffects=[...NATIVE_DECK.map(x=>({key:'native:'+x[0],name:x[1],category:x[2],kind:'native',effect:x[0]})),...(d.animations||[]).map(x=>({...x,key:'library:'+x.package_id+':'+x.id,kind:'library'}))];
+  }catch(e){deckEffects=NATIVE_DECK.map(x=>({key:'native:'+x[0],name:x[1],category:x[2],kind:'native',effect:x[0]}))}
+  renderDeck();
+}
+document.querySelectorAll('.size').forEach(b=>b.onclick=()=>{deck.size=Number(b.dataset.size);while(deck.slots.length<deck.size)deck.slots.push(null);deck.slots=deck.slots.slice(0,deck.size);saveDeck();renderDeckSizes();renderDeck();msg('Deck com '+deck.size+' tiles.')});
+$('clearDeck').onclick=()=>{if(!confirm('Limpar todos os tiles do deck?'))return;deck.slots=Array(deck.size).fill(null);saveDeck();renderDeck();msg('Deck limpo.')};
+$('pickerCancel').onclick=()=>$('picker').classList.add('hidden');
+$('tabBtnLib').onclick=()=>{$('tabBiblioteca').classList.remove('hidden');$('tabDeck').classList.add('hidden');$('tabBtnLib').classList.add('active');$('tabBtnDeck').classList.remove('active')};
+$('tabBtnDeck').onclick=()=>{$('tabDeck').classList.remove('hidden');$('tabBiblioteca').classList.add('hidden');$('tabBtnDeck').classList.add('active');$('tabBtnLib').classList.remove('active');loadDeckEffects()};
+renderDeckSizes();renderDeck();
+const _enter0=enter;enter=async()=>{await _enter0();loadDeckEffects()};
+
 const sidebar=document.getElementById('sidebar');const saved=localStorage.getItem('arena_sidebar');if(saved==='hidden')sidebar.classList.add('hidden');document.getElementById('menuBtn').onclick=()=>{sidebar.classList.toggle('hidden');localStorage.setItem('arena_sidebar',sidebar.classList.contains('hidden')?'hidden':'shown')};document.getElementById('sideClose').onclick=()=>{sidebar.classList.add('hidden');localStorage.setItem('arena_sidebar','hidden')};
 enter();
 </script></body></html>
