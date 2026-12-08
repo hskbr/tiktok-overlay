@@ -59,7 +59,7 @@ footer b{color:var(--green2)}
 <main class="wrap"><header><div><h1>Admin Master</h1><div class="muted">Gerencie a biblioteca global do Arena LIVE Hub.</div></div><div class="row"><a class="btn" href="/">PAINEL DE CONTROLE</a><button id="logout" class="hidden">SAIR</button></div></header>
 <section class="panel" id="login"><h2>Autenticação do administrador</h2><p class="hint">A senha é configurada como secret no Cloudflare Worker. Não fica gravada no site público.</p><div class="row"><input id="password" type="password" placeholder="Senha master" autocomplete="current-password"><button class="primary" id="loginBtn">ENTRAR</button></div><div id="loginMsg" class="hint"></div></section>
 <div id="app" class="hidden"><section class="panel"><h2>Instalar demonstração Arena LIVE</h2><p class="hint">Importa os 16 efeitos de demonstração (8 futebol + 8 presentes) para o R2 e registra o catálogo no D1.</p><button id="demo" class="primary">IMPORTAR ARENA LIVE DEMO</button></section>
-<section class="panel"><h2>Importar novo pacote ZIP</h2><div class="row"><input id="zip" type="file" accept=".zip,application/zip"><button id="upload" class="primary">VALIDAR E IMPORTAR</button></div><p class="hint">Schema Overlay Package v1. Limite do pacote compactado: 15 MB. Até 250 animações e 2.500 arquivos. Importe somente pacotes confiáveis: o runtime HTML é executado em iframe sandbox.</p><p class="hint"><a href="/docs/PACOTES-IMPORTACAO.md">Documentação de pacotes</a> · <a href="/docs/overlay-package.schema.json">JSON Schema</a></p></section>
+<section class="panel"><h2>Importar novo pacote ZIP</h2><div class="row"><input id="zip" type="file" accept=".zip,application/zip"><button id="upload" class="primary">VALIDAR E IMPORTAR</button></div><p class="hint">Schema Overlay Package v1. Limite do pacote compactado: 15 MB. Até 250 animações e 2.500 arquivos. Importe somente pacotes confiáveis: o runtime HTML é executado em iframe sandbox.</p><p class="hint"><a href="/docs/PACOTES-IMPORTACAO.md">Documentação de pacotes</a> · <a href="/docs/overlay-package.schema.json">JSON Schema</a></p><div class="row"><button id="copyPrompt" class="primary">📋 COPIAR PROMPT PARA IA</button><span class="hint">Copia o prompt + schema para uma IA criar um pacote compatível com este sistema.</span></div></section>
 <section class="panel"><h2>Pacotes publicados</h2><div id="packages" class="hint">Carregando…</div></section><div id="appMsg" class="msg"></div></div></main>
 <footer><b>@sargentini</b> · Arena LIVE Hub — feito para a comunidade.<br>Comunidade independente de fãs de <b>FC Mobile</b>. O mesmo time. A mesma paixão pelo futebol.</footer>
 <script>
@@ -72,6 +72,46 @@ async function loadPackages(){let d=await req('/api/admin/packages');let el=$('p
 async function importBlob(blob,name){let r=await fetch(API+'/api/admin/packages',{method:'POST',headers:{...headers(),'Content-Type':'application/zip','X-Package-Name':name||'pacote.zip'},body:blob});let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Falha ao importar');await loadPackages();msg(`Importado: ${d.package.name} · ${d.animation_count} efeitos.`)}
 $('demo').onclick=async()=>{try{$('demo').disabled=true;let r=await fetch('/demo/arena-live-demo.zip');if(!r.ok)throw Error('Arquivo de demonstração não encontrado no Pages.');await importBlob(await r.blob(),'arena-live-demo.zip')}catch(e){msg(e.message)}finally{$('demo').disabled=false}};
 $('upload').onclick=async()=>{try{let f=$('zip').files[0];if(!f)throw Error('Selecione um ZIP.');if(f.size>15*1024*1024)throw Error('ZIP maior que 15 MB.');$('upload').disabled=true;await importBlob(f,f.name);$('zip').value=''}catch(e){msg(e.message)}finally{$('upload').disabled=false}};
+$('copyPrompt').onclick=async()=>{
+  const btn=$('copyPrompt');
+  try{
+    const schema=await (await fetch('/docs/overlay-package.schema.json')).json();
+    const prompt=[
+'Crie um pacote de animações compatível com o Arena LIVE Hub (Overlay Package v1) e entregue um arquivo ZIP pronto para importar no painel de administração.',
+'',
+'REGRAS OBRIGATÓRIAS:',
+'- O ZIP contém exatamente UM manifest.json na raiz da pasta do pacote.',
+'- schema_version: 1. package.id: minúsculas, números e hífens, 2 a 42 caracteres. package.name: até 80 caracteres. package.version: ex. "1.0.0".',
+'- runtime.type: "postmessage-overlay". runtime.entry: caminho do HTML principal (ex. "overlay.html"), que precisa existir no ZIP.',
+'- runtime.message_type: 3 a 80 caracteres (letras, números, ponto, _ ou -) e precisa aparecer no HTML do runtime.',
+'- animations: 1 a 250 itens. Cada um com id e trigger_id (letras, números, _ ou -, até 64 caracteres, únicos), name (até 80), category (até 40) e duration (0,5 a 30 segundos). source_html e preview são opcionais, mas se informados precisam existir no ZIP.',
+'- O HTML de runtime é transparente, autônomo (sem depender de servidor) e PRECISA conter window.addEventListener("message", ...). Ao receber {type: <message_type>, action: "play", id: <trigger_id>} executa a animação correspondente; ao receber action "stop", interrompe e limpa tudo.',
+'- Caminhos relativos e seguros apenas: sem absolutos, sem "..", sem links simbólicos.',
+'- LIMITES: ZIP até 15 MB, no máximo 2.500 arquivos e 80 MB descompactados. O HTML de runtime tem no máximo 10 MB.',
+'',
+'ESTRUTURA DO ZIP:',
+'meu-pacote/',
+'  manifest.json',
+'  overlay.html',
+'  animacoes/efeito.html   (opcional)',
+'  previews/efeito.png     (opcional)',
+'',
+'EXEMPLO DE manifest.json:',
+JSON.stringify({schema_version:1,package:{id:"meu-pacote",name:"Meu Pacote",version:"1.0.0"},runtime:{type:"postmessage-overlay",entry:"overlay.html",message_type:"meu-overlay"},animations:[{id:"efeito-01",name:"Efeito 01",category:"Futebol",duration:3.5,trigger_id:"efeito-01",source_html:"animacoes/efeito.html",preview:"previews/efeito.png"}]},null,2),
+'',
+'EXEMPLO DE LISTENER NO overlay.html:',
+`<script>\nwindow.addEventListener("message", (event) => {\n  const data = event.data || {};\n  if (data.type !== "meu-overlay") return;\n  if (data.action === "play" && data.id === "efeito-01") { /* iniciar a animação */ }\n  if (data.action === "stop") { /* cancelar timers e limpar */ }\n});\n<\/script>`,
+'',
+'JSON SCHEMA OFICIAL (valide o manifest.json contra ele):',
+JSON.stringify(schema,null,2),
+'',
+'ENTREGA: apenas o ZIP final, com manifest.json válido, runtime funcional e previews. Não inclua nada fora do schema.'
+    ].join('\n');
+    if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(prompt)}
+    else{const ta=document.createElement('textarea');ta.value=prompt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove()}
+    btn.textContent='✓ PROMPT COPIADO';msg('Prompt + schema copiados. Cole em qualquer IA e peça o ZIP do pacote.');setTimeout(()=>btn.textContent='📋 COPIAR PROMPT PARA IA',3000);
+  }catch(e){msg('Não foi possível copiar o prompt: '+e.message)}
+};
 const sidebar=document.getElementById('sidebar');const saved=localStorage.getItem('arena_sidebar');if(saved==='hidden')sidebar.classList.add('hidden');document.getElementById('menuBtn').onclick=()=>{sidebar.classList.toggle('hidden');localStorage.setItem('arena_sidebar',sidebar.classList.contains('hidden')?'hidden':'shown')};document.getElementById('sideClose').onclick=()=>{sidebar.classList.add('hidden');localStorage.setItem('arena_sidebar','hidden')};
 enter();
 </script></body></html>
