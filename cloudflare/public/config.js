@@ -1,4 +1,2 @@
-// Configure este endereço após publicar o Worker. Não coloque segredos aqui.
-window.APP_CONFIG = {
-  API_BASE: "https://arena-live-hub-api.YOUR_ACCOUNT_SUBDOMAIN.workers.dev"
-};
+// Gerado pelo script set-api-url.mjs
+window.APP_CONFIG = { API_BASE: "https://arena-live-hub-api.arena-live-hub.workers.dev" };

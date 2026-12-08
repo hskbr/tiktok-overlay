@@ -7,7 +7,7 @@
   "workers_dev": true,
   "vars": { "ENVIRONMENT": "production" },
   "d1_databases": [
-    { "binding": "DB", "database_name": "arena-live-hub-db", "database_id": "COLE_AQUI_O_DATABASE_ID_DO_D1", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "arena-live-hub-db", "database_id": "69683c42-7cd9-4b67-ae59-4418334263a6", "migrations_dir": "migrations" }
   ],
   "r2_buckets": [
     { "binding": "PACKAGES", "bucket_name": "arena-live-hub-packages" }
