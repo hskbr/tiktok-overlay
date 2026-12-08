@@ -1,10 +1,67 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Master · Arena LIVE Hub</title><script src="/config.js"></script><style>
-:root{color-scheme:dark;--bg:#080c16;--panel:#111a2b;--line:#26344d;--muted:#91a3bd}*{box-sizing:border-box}body{margin:0;padding:24px;font-family:Inter,system-ui,Arial;color:#f8fafc;background:radial-gradient(ellipse at 10% 0%,#1d3d7c55,transparent 36%),var(--bg)}.wrap{max-width:1000px;margin:auto}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}h1{font-size:25px;margin:0}.muted{color:var(--muted);font-size:12px}.panel{background:#111a2b;border:1px solid var(--line);border-radius:15px;padding:18px;margin:14px 0}.panel h2{font-size:16px;margin:0 0 12px}input{background:#0b1220;color:white;border:1px solid #334155;border-radius:9px;padding:11px;font:inherit;font-size:13px;max-width:100%}input[type=password]{width:min(100%,400px)}button,a.btn{border:1px solid var(--line);border-radius:9px;padding:10px 13px;background:#1d2b45;color:white;font-weight:800;font-size:12px;cursor:pointer;text-decoration:none}button.primary{background:linear-gradient(135deg,#2563eb,#7c3aed);border:0}button.danger{background:#991b1b;border:0}.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.hint{color:var(--muted);font-size:12px;line-height:1.6}.pkg{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}.pkg:last-child{border:0}.msg{padding:10px;border-radius:9px;background:#162b45;margin:10px 0;font-size:12px}.hidden{display:none!important}a{color:#9cc1ff}.loading{opacity:.6;pointer-events:none}
-</style></head><body><main class="wrap"><header><div><h1>Admin Master</h1><div class="muted">Gerencie a biblioteca global do Arena LIVE Hub.</div></div><div class="row"><a class="btn" href="/">PAINEL DE CONTROLE</a><button id="logout" class="hidden">SAIR</button></div></header>
+:root{color-scheme:dark;--bg:#07130f;--panel:#0e241c;--panel2:#0b1d16;--line:#1e3d2f;--muted:#8fae9c;--green:#22c55e;--green2:#4ade80;--orange:#f97316;--text:#e8f5ee}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,Arial;color:var(--text);background:radial-gradient(ellipse at 10% 0%,#14532d33,transparent 40%),var(--bg)}
+.sidebar{position:fixed;top:0;left:0;bottom:0;width:264px;background:#081a13;border-right:1px solid var(--line);padding:20px 16px;display:flex;flex-direction:column;gap:6px;z-index:20;transition:transform .25s ease}
+.sidebar.hidden{transform:translateX(-100%)}
+.sidebar .close{position:absolute;top:14px;right:14px;background:transparent;border:0;color:var(--muted);font-size:22px;cursor:pointer}
+.brand{display:flex;gap:12px;align-items:center;padding:4px 6px 18px}
+.logo{width:48px;height:48px;flex:none;border-radius:12px;background:var(--orange);display:grid;place-items:center;font-size:26px;font-weight:900;color:#1a0e00;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.brand h1{font-size:22px;margin:0}
+.brand .sub{font-size:11px;letter-spacing:3px;color:var(--muted);text-transform:uppercase}
+.menu-label{font-size:11px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;padding:14px 10px 6px}
+.menu-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;color:#cfe8d8;text-decoration:none;font-size:14px;font-weight:600;cursor:pointer;border:0;background:transparent;width:100%;text-align:left}
+.menu-item:hover{background:#123526}
+.menu-item.active{background:#14532d;color:var(--green2)}
+.menu-item .dot{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--green)}
+.sidebar .pitch{margin-top:auto;padding:14px 10px 0;border-top:1px solid var(--line)}
+.sidebar .pitch .tag{color:var(--green2);font-weight:800;font-size:14px}
+.sidebar .pitch p{color:var(--muted);font-size:13px;line-height:1.5;margin:8px 0}
+.fc-badge{display:inline-block;border:1px solid #facc15;color:#facc15;border-radius:8px;padding:4px 10px;font-size:11px;letter-spacing:2px;font-weight:800}
+.side-foot{padding:12px 10px 0;display:flex;gap:10px;align-items:center}
+.side-foot .avatar{width:38px;height:38px;border-radius:50%;background:#14532d;color:var(--green2);display:grid;place-items:center;font-weight:900;font-size:18px}
+.side-foot b{font-size:14px}.side-foot small{display:block;color:var(--muted);font-size:12px}
+.topbar{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;padding:14px 20px;background:#07130fd9;backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.icon-btn{background:transparent;border:1px solid var(--line);border-radius:10px;color:var(--text);font-size:20px;padding:6px 12px;cursor:pointer}
+.topbar .title{font-size:17px;font-weight:800}
+.wrap{max-width:1000px;margin:auto;padding:24px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+h1{font-size:25px;margin:0}.muted{color:var(--muted);font-size:12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:18px;margin:14px 0}
+.panel h2{font-size:16px;margin:0 0 12px}
+input{background:#0b1d16;color:white;border:1px solid #334155;border-radius:9px;padding:11px;font:inherit;font-size:13px;max-width:100%}
+input[type=password]{width:min(100%,400px)}
+button,a.btn{border:1px solid var(--line);border-radius:9px;padding:10px 13px;background:#123526;color:white;font-weight:800;font-size:12px;cursor:pointer;text-decoration:none}
+button.primary{background:linear-gradient(135deg,#16a34a,#22c55e);border:0;color:#04120a}
+button.danger{background:#991b1b;border:0}
+.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.hint{color:var(--muted);font-size:12px;line-height:1.6}
+.pkg{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid var(--line)}
+.pkg:last-child{border:0}
+.msg{padding:10px;border-radius:9px;background:#123526;margin:10px 0;font-size:12px}
+.hidden{display:none!important}
+a{color:#9cc1ff}
+.loading{opacity:.6;pointer-events:none}
+footer{max-width:1000px;margin:30px auto 0;padding:22px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.7}
+footer b{color:var(--green2)}
+</style></head><body>
+<aside class="sidebar" id="sidebar">
+<button class="close" id="sideClose" title="Esconder menu">✕</button>
+<div class="brand"><div class="logo">A</div><div><h1>Arena LIVE Hub</h1><div class="sub">O nosso corner</div></div></div>
+<div class="menu-label">A comunidade</div>
+<a class="menu-item" href="/"><span>🏠</span> Nosso corner</a>
+<a class="menu-item" href="/overlay.html"><span>🎬</span> Overlay ao vivo <span>↗</span></a>
+<a class="menu-item active" href="/admin.html"><span>🔐</span> Admin Master <span class="dot"></span></a>
+<div class="menu-label">Dentro e fora do jogo</div>
+<div class="pitch"><div class="tag">⚽ Dentro e fora do jogo.</div><p>O mesmo time.<br>A mesma paixão pelo futebol.</p><span class="fc-badge">FC MOBILE</span></div>
+<div class="side-foot"><div class="avatar">S</div><div><b>@sargentini</b><small>Feito para a comunidade</small></div></div>
+</aside>
+<div class="topbar"><button class="icon-btn" id="menuBtn" title="Mostrar / esconder menu">☰</button><span class="title">Arena LIVE Hub · Admin Master</span></div>
+<main class="wrap"><header><div><h1>Admin Master</h1><div class="muted">Gerencie a biblioteca global do Arena LIVE Hub.</div></div><div class="row"><a class="btn" href="/">PAINEL DE CONTROLE</a><button id="logout" class="hidden">SAIR</button></div></header>
 <section class="panel" id="login"><h2>Autenticação do administrador</h2><p class="hint">A senha é configurada como secret no Cloudflare Worker. Não fica gravada no site público.</p><div class="row"><input id="password" type="password" placeholder="Senha master" autocomplete="current-password"><button class="primary" id="loginBtn">ENTRAR</button></div><div id="loginMsg" class="hint"></div></section>
 <div id="app" class="hidden"><section class="panel"><h2>Instalar demonstração Arena LIVE</h2><p class="hint">Importa os 16 efeitos de demonstração (8 futebol + 8 presentes) para o R2 e registra o catálogo no D1.</p><button id="demo" class="primary">IMPORTAR ARENA LIVE DEMO</button></section>
 <section class="panel"><h2>Importar novo pacote ZIP</h2><div class="row"><input id="zip" type="file" accept=".zip,application/zip"><button id="upload" class="primary">VALIDAR E IMPORTAR</button></div><p class="hint">Schema Overlay Package v1. Limite do pacote compactado: 15 MB. Até 250 animações e 2.500 arquivos. Importe somente pacotes confiáveis: o runtime HTML é executado em iframe sandbox.</p><p class="hint"><a href="/docs/PACOTES-IMPORTACAO.md">Documentação de pacotes</a> · <a href="/docs/overlay-package.schema.json">JSON Schema</a></p></section>
 <section class="panel"><h2>Pacotes publicados</h2><div id="packages" class="hint">Carregando…</div></section><div id="appMsg" class="msg"></div></div></main>
+<footer><b>@sargentini</b> · Arena LIVE Hub — feito para a comunidade.<br>Comunidade independente de fãs de <b>FC Mobile</b>. O mesmo time. A mesma paixão pelo futebol.</footer>
 <script>
 const API=(window.APP_CONFIG?.API_BASE||'').replace(/\/$/,'');let token=localStorage.getItem('arena_admin_token')||'';const $=id=>document.getElementById(id);function headers(){return {'Authorization':'Bearer '+token}}function msg(t,login=false){(login?$('loginMsg'):$('appMsg')).textContent=t}
 async function req(path,opts={}){let r=await fetch(API+path,{...opts,headers:{...headers(),...(opts.headers||{})}});let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||r.statusText);return d}
@@ -15,5 +72,6 @@ async function loadPackages(){let d=await req('/api/admin/packages');let el=$('p
 async function importBlob(blob,name){let r=await fetch(API+'/api/admin/packages',{method:'POST',headers:{...headers(),'Content-Type':'application/zip','X-Package-Name':name||'pacote.zip'},body:blob});let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||'Falha ao importar');await loadPackages();msg(`Importado: ${d.package.name} · ${d.animation_count} efeitos.`)}
 $('demo').onclick=async()=>{try{$('demo').disabled=true;let r=await fetch('/demo/arena-live-demo.zip');if(!r.ok)throw Error('Arquivo de demonstração não encontrado no Pages.');await importBlob(await r.blob(),'arena-live-demo.zip')}catch(e){msg(e.message)}finally{$('demo').disabled=false}};
 $('upload').onclick=async()=>{try{let f=$('zip').files[0];if(!f)throw Error('Selecione um ZIP.');if(f.size>15*1024*1024)throw Error('ZIP maior que 15 MB.');$('upload').disabled=true;await importBlob(f,f.name);$('zip').value=''}catch(e){msg(e.message)}finally{$('upload').disabled=false}};
+const sidebar=document.getElementById('sidebar');const saved=localStorage.getItem('arena_sidebar');if(saved==='hidden')sidebar.classList.add('hidden');document.getElementById('menuBtn').onclick=()=>{sidebar.classList.toggle('hidden');localStorage.setItem('arena_sidebar',sidebar.classList.contains('hidden')?'hidden':'shown')};document.getElementById('sideClose').onclick=()=>{sidebar.classList.add('hidden');localStorage.setItem('arena_sidebar','hidden')};
 enter();
 </script></body></html>
