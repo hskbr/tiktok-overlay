@@ -168,6 +168,63 @@ async function broadcast(env, payload) {
   const response = await stub.fetch("https://hub.internal/broadcast", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(payload) });
   if (!response.ok) throw new Error("Não foi possível enviar o comando ao overlay.");
 }
+/* ===== LivePix ===== */
+async function hmacHex(secret, data) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), {name:"HMAC", hash:"SHA-256"}, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, data);
+  return [...new Uint8Array(sig)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function livepixVerify(request, env, rawBody) {
+  const secret = env.LIVEPIX_WEBHOOK_SECRET || "";
+  if (!secret) return true;
+  const url = new URL(request.url);
+  if (url.searchParams.get("key") === secret) return true;
+  const sig = request.headers.get("x-livepix-signature") || request.headers.get("x-hub-signature") || request.headers.get("signature") || "";
+  if (!sig) return false;
+  const expected = await hmacHex(secret, rawBody);
+  return sig.replace(/^sha256=/,"").toLowerCase() === expected;
+}
+function livepixAmountFromBody(body) {
+  const reais = body?.donation?.amount ?? body?.data?.amount ?? body?.message?.amount;
+  if (reais != null) { const n = Number(reais); if (Number.isFinite(n) && n > 0) return Math.round(n*100); }
+  const cents = body?.resource?.amount ?? body?.payment?.amount;
+  if (cents != null) { const n = Number(cents); if (Number.isFinite(n) && n > 0) return Math.round(n); }
+  const generic = body?.amount;
+  if (generic != null) { const n = Number(generic); if (Number.isFinite(n) && n > 0) return n >= 100 ? Math.round(n) : Math.round(n*100); }
+  return null;
+}
+function livepixDonorFromBody(body) {
+  return String(body?.donation?.sender ?? body?.data?.sender ?? body?.sender?.name ?? body?.user?.displayName ?? body?.donor ?? body?.data?.username ?? "").slice(0,80) || null;
+}
+async function livepixLookupAmount(env, paymentId) {
+  const cid = env.LIVEPIX_CLIENT_ID, csec = env.LIVEPIX_CLIENT_SECRET;
+  if (!cid || !csec || !paymentId) return null;
+  try {
+    const tokenRes = await fetch("https://oauth.livepix.gg/oauth2/token", {method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"}, body:new URLSearchParams({grant_type:"client_credentials", client_id:cid, client_secret:csec, scope:"payments:read messages:read"})});
+    if (!tokenRes.ok) return null;
+    const {access_token} = await tokenRes.json();
+    if (!access_token) return null;
+    const r = await fetch("https://api.livepix.gg/v2/payments/"+encodeURIComponent(paymentId), {headers:{Authorization:"Bearer "+access_token}});
+    if (!r.ok) return null;
+    const d = await r.json();
+    const amt = d?.data?.amount ?? d?.amount;
+    return Number.isFinite(Number(amt)) ? Math.round(Number(amt)) : null;
+  } catch { return null; }
+}
+async function triggerItemFromTier(env, tier) {
+  if (!tier) return null;
+  if (tier.kind === "native" && NATIVE_EFFECTS.has(String(tier.effect))) return { efeito:String(tier.effect) };
+  if (tier.kind === "library") {
+    const row = await env.DB.prepare("SELECT a.package_id,a.trigger_id,a.duration,p.runtime_entry,p.message_type FROM animations a JOIN packages p ON p.id=a.package_id WHERE a.package_id=? AND a.id=?").bind(String(tier.package_id||""),String(tier.animation_id||"")).first();
+    if (!row) return null;
+    return { biblioteca:true,pacote_id:row.package_id,runtime_entry:row.runtime_entry,message_type:row.message_type,animacao_id:row.trigger_id,duracao:row.duration };
+  }
+  return null;
+}
+async function livepixFindTier(env, amountCents) {
+  if (amountCents == null) return env.DB.prepare("SELECT * FROM livepix_triggers WHERE enabled=1 ORDER BY min_amount_cents ASC LIMIT 1").first();
+  return env.DB.prepare("SELECT * FROM livepix_triggers WHERE enabled=1 AND min_amount_cents<=? ORDER BY min_amount_cents DESC LIMIT 1").bind(amountCents).first();
+}
 
 export default {
   async fetch(request, env) {
@@ -259,6 +316,107 @@ export default {
       if (deleteMatch && request.method === "DELETE") {
         const denied = await requireAdmin(request,env); if (denied) return new Response(denied.body,{status:denied.status,headers:{...Object.fromEntries(denied.headers),...headers}});
         const ok = await deletePackage(deleteMatch[1],env); return ok ? json({deleted:true},200,headers) : json({error:"Pacote não encontrado."},404,headers);
+      }
+      if (url.pathname === "/api/webhooks/livepix" && request.method === "POST") {
+        const raw = new Uint8Array(await request.arrayBuffer());
+        let body; try { body = JSON.parse(new TextDecoder().decode(raw)); } catch { return json({error:"JSON inválido."},400,headers); }
+        if (!(await livepixVerify(request, env, raw))) return json({error:"Não autorizado."},401,headers);
+        const resourceId = String(body?.resource?.id || body?.donation?.id || body?.data?.id || body?.id || crypto.randomUUID());
+        const type = String(body?.resource?.type || body?.event || body?.type || "payment");
+        const seen = await env.DB.prepare("SELECT id FROM livepix_events WHERE id=?").bind(resourceId).first();
+        if (seen) return json({message:"Event processed successfully",duplicate:true},200,headers);
+        const enabledRow = await env.DB.prepare("SELECT value FROM settings WHERE key='livepix_enabled'").first();
+        const enabled = enabledRow ? enabledRow.value !== "0" : true;
+        let amountCents = livepixAmountFromBody(body);
+        if (amountCents == null) amountCents = await livepixLookupAmount(env, resourceId);
+        const donor = livepixDonorFromBody(body);
+        const now = new Date().toISOString();
+        let effectSent = null, skipped = null;
+        if (!enabled) skipped = "disabled";
+        else {
+          const tier = await livepixFindTier(env, amountCents);
+          if (!tier) skipped = "no_tier";
+          else {
+            const last = await env.DB.prepare("SELECT created_at FROM livepix_events WHERE effect_sent IS NOT NULL ORDER BY created_at DESC LIMIT 1").first();
+            if (last && Date.now() - Date.parse(last.created_at) < 3000) skipped = "cooldown";
+            else {
+              const item = await triggerItemFromTier(env, tier);
+              if (!item) skipped = "effect_missing";
+              else { if (donor) item.doador = donor; if (amountCents != null) item.valor_centavos = amountCents; await broadcast(env,{type:"play",item}); effectSent = tier.label || tier.effect || tier.animation_id; }
+            }
+          }
+        }
+        await env.DB.prepare("INSERT INTO livepix_events (id,type,amount_cents,donor,effect_sent,created_at) VALUES (?,?,?,?,?,?)").bind(resourceId,type,amountCents,donor,effectSent,now).run();
+        return json({message:"Event processed successfully",amount_cents:amountCents,effect_sent:effectSent,skipped},200,headers);
+      }
+      if (url.pathname === "/api/webhooks/livepix") return json({error:"Use POST."},405,headers);
+      if (url.pathname === "/api/admin/livepix/settings" && request.method === "GET") {
+        const denied = await requireAdmin(request,env); if (denied) return new Response(denied.body,{status:denied.status,headers:{...Object.fromEntries(denied.headers),...headers}});
+        const row = await env.DB.prepare("SELECT value FROM settings WHERE key='livepix_enabled'").first();
+        return json({enabled: row ? row.value !== "0" : true},200,headers);
+      }
+      if (url.pathname === "/api/admin/livepix/settings" && request.method === "POST") {
+        const denied = await requireAdmin(request,env); if (denied) return new Response(denied.body,{status:denied.status,headers:{...Object.fromEntries(denied.headers),...headers}});
+        const b = await request.json().catch(()=>({}));
+        const enabled = b.enabled !== false && b.enabled !== 0 && b.enabled !== "0";
+        await env.DB.prepare("INSERT INTO settings(key,value) VALUES('livepix_enabled',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(enabled ? "1" : "0").run();
+        return json({enabled},200,headers);
+      }
+      if (url.pathname === "/api/admin/livepix/triggers" && request.method === "GET") {
+        const denied = await requireAdmin(request,env); if (denied) return new Response(denied.body,{status:denied.status,headers:{...Object.fromEntries(denied.headers),...headers}});
+        const r = await env.DB.prepare("SELECT * FROM livepix_triggers ORDER BY min_amount_cents ASC").all();
+        return json({triggers:r.results||[]},200,headers);
+      }
+      if (url.pathname === "/api/admin/livepix/triggers" && request.method === "POST") {
+        const denied = await requireAdmin(request,env); if (denied) return new Response(denied.body,{status:denied.status,headers:{...Object.fromEntries(denied.headers),...headers}});
+        const b = await request.json().catch(()=>({}));
+        const minCents = Math.round(Number(b.min_amount_cents));
+        if (!Number.isFinite(minCents) || minCents < 0) return json({error:"Valor mínimo inválido."},400,headers);
+        let kind = String(b.kind||""), effect = null, packageId = null, animationId = null;
+        if (kind === "native") { if (!NATIVE_EFFECTS.has(String(b.effect))) return json({error:"Efeito nativo inválido."},400,headers); effect = String(b.effect); }
+        else if (kind === "library") { if (!b.package_id || !b.animation_id) return json({error:"Escolha uma animação da biblioteca."},400,headers); packageId = String(b.package_id); animationId = String(b.animation_id); }
+        else return json({error:"Tipo de gatilho inválido."},400,headers);
+        const label = String(b.label||"").slice(0,80) || null;
+        const enabled = b.enabled === false || b.enabled === 0 ? 0 : 1;
+        const r = await env.DB.prepare("INSERT INTO livepix_triggers (min_amount_cents,kind,effect,package_id,animation_id,label,enabled,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(minCents,kind,effect,packageId,animationId,label,enabled,new Date().toISOString()).run();
+        return json({trigger:{id:r.meta.last_row_id,min_amount_cents:minCents,kind,effect,package_id:packageId,animation_id:animationId,label,enabled}},201,headers);
+      }
+      const lpMatch = url.pathname.match(/^\/api\/admin\/livepix\/triggers\/(\d+)$/);
+      if (lpMatch && (request.method === "PUT" || request.method === "DELETE")) {
+        const denied = await requireAdmin(request,env); if (denied) return new Response(denied.body,{status:denied.status,headers:{...Object.fromEntries(denied.headers),...headers}});
+        const id = Number(lpMatch[1]);
+        if (request.method === "DELETE") {
+          const r = await env.DB.prepare("DELETE FROM livepix_triggers WHERE id=?").bind(id).run();
+          return r.meta.changes ? json({deleted:true},200,headers) : json({error:"Gatilho não encontrado."},404,headers);
+        }
+        const b = await request.json().catch(()=>({}));
+        const minCents = Math.round(Number(b.min_amount_cents));
+        if (!Number.isFinite(minCents) || minCents < 0) return json({error:"Valor mínimo inválido."},400,headers);
+        let kind = String(b.kind||""), effect = null, packageId = null, animationId = null;
+        if (kind === "native") { if (!NATIVE_EFFECTS.has(String(b.effect))) return json({error:"Efeito nativo inválido."},400,headers); effect = String(b.effect); }
+        else if (kind === "library") { if (!b.package_id || !b.animation_id) return json({error:"Escolha uma animação da biblioteca."},400,headers); packageId = String(b.package_id); animationId = String(b.animation_id); }
+        else return json({error:"Tipo de gatilho inválido."},400,headers);
+        const label = String(b.label||"").slice(0,80) || null;
+        const enabled = b.enabled === false || b.enabled === 0 ? 0 : 1;
+        const r = await env.DB.prepare("UPDATE livepix_triggers SET min_amount_cents=?,kind=?,effect=?,package_id=?,animation_id=?,label=?,enabled=? WHERE id=?").bind(minCents,kind,effect,packageId,animationId,label,enabled,id).run();
+        return r.meta.changes ? json({updated:true},200,headers) : json({error:"Gatilho não encontrado."},404,headers);
+      }
+      if (url.pathname === "/api/admin/livepix/test" && request.method === "POST") {
+        const denied = await requireAdmin(request,env); if (denied) return new Response(denied.body,{status:denied.status,headers:{...Object.fromEntries(denied.headers),...headers}});
+        const b = await request.json().catch(()=>({}));
+        const amountCents = Math.round(Number(b.amount_cents));
+        if (!Number.isFinite(amountCents) || amountCents < 0) return json({error:"Valor inválido."},400,headers);
+        const tier = await livepixFindTier(env, amountCents);
+        if (!tier) return json({error:"Nenhum gatilho ativo para esse valor."},404,headers);
+        const item = await triggerItemFromTier(env, tier);
+        if (!item) return json({error:"Efeito do gatilho não existe mais."},404,headers);
+        await broadcast(env,{type:"play",item});
+        return json({sent:true,tier:{id:tier.id,label:tier.label,min_amount_cents:tier.min_amount_cents}},200,headers);
+      }
+      if (url.pathname === "/api/admin/livepix/events" && request.method === "GET") {
+        const denied = await requireAdmin(request,env); if (denied) return new Response(denied.body,{status:denied.status,headers:{...Object.fromEntries(denied.headers),...headers}});
+        const r = await env.DB.prepare("SELECT * FROM livepix_events ORDER BY created_at DESC LIMIT 20").all();
+        return json({events:r.results||[]},200,headers);
       }
       return json({error:"Rota não encontrada."},404,headers);
     } catch (error) {
