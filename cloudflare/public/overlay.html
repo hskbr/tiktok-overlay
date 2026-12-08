@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overlay TikTok LIVE Studio</title>
+  <script src="/config.js"></script>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body {
+      width: 100%; height: 100%; margin: 0; padding: 0;
+      overflow: hidden; background: transparent !important;
+    }
+    #palco {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      overflow: hidden; transform: translateZ(0); will-change: contents;
+      pointer-events: none;
+    }
+    #efeitos {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      display: block; pointer-events: none; transform: translateZ(0);
+    }
+    #midia {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      width: 100%; height: 100%; pointer-events: none;
+    }
+    #midia iframe {
+      position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; pointer-events:none;
+    }
+    #midia video, #midia img {
+      display: block; max-width: 100%; max-height: 100%; width: auto; height: auto;
+      object-fit: contain; transform: translateZ(0); will-change: transform, opacity;
+    }
+    .vfx-screen { mix-blend-mode: screen; }
+  </style>
+</head>
+<body>
+  <main id="palco">
+    <canvas id="efeitos"></canvas>
+    <div id="midia"></div>
+  </main>
+  <script>
+    (() => {
+      const API_BASE = (window.APP_CONFIG?.API_BASE || "").replace(/\/$/, "");
+      let ws;
+      let reconnectDelay = 1000;
+      function connectOverlaySocket() {
+        if (!API_BASE) { console.error("Configure API_BASE em config.js"); return; }
+        const wsBase = API_BASE.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
+        ws = new WebSocket(wsBase + "/ws?role=overlay");
+        ws.addEventListener("open", () => { reconnectDelay = 1000; });
+        ws.addEventListener("message", event => {
+          try {
+            const msg = JSON.parse(event.data);
+            if (msg.type === "play" && msg.item) {
+              const data = msg.item;
+              if (!data.arquivo && !data.efeito && !data.biblioteca) return;
+              fila.push(data); processarFila();
+            } else if (msg.type === "clear") {
+              fila = []; tocando = false; cancelarEfeito(); limparMidia();
+            }
+          } catch (err) { console.warn("Mensagem de overlay inválida", err); }
+        });
+        ws.addEventListener("close", () => {
+          setTimeout(connectOverlaySocket, reconnectDelay);
+          reconnectDelay = Math.min(reconnectDelay * 2, 15000);
+        });
+        ws.addEventListener("error", () => { try { ws.close(); } catch (_) {} });
+      }
+      connectOverlaySocket();
+      const canvas = document.getElementById('efeitos');
+      const ctx = canvas.getContext('2d', { alpha: true });
+      const midia = document.getElementById('midia');
+      let fila = [];
+      let tocando = false;
+      let rafId = 0;
+      let timerMidia = 0;
+      let particulas = [];
+      let aneis = [];
+      let raios = [];
+      let efeitoAtual = '';
+      let inicioEfeito = 0;
+      let duracaoEfeito = 2400;
+      let largura = 0;
+      let altura = 0;
+      let dpr = 1;
+
+      function ajustarCanvas() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        largura = window.innerWidth;
+        altura = window.innerHeight;
+        canvas.width = Math.round(largura * dpr);
+        canvas.height = Math.round(altura * dpr);
+        canvas.style.width = largura + 'px';
+        canvas.style.height = altura + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', ajustarCanvas, { passive: true });
+      ajustarCanvas();
+
+      const rand = (min, max) => Math.random() * (max - min) + min;
+      const centro = () => ({ x: largura * 0.5, y: altura * 0.5 });
+
+      function criarParticula(x, y, angulo, velocidade, cor, tamanho, vida, gravidade = 0.025) {
+        particulas.push({
+          x, y, vx: Math.cos(angulo) * velocidade, vy: Math.sin(angulo) * velocidade,
+          cor, tamanho, vida, vidaMax: vida, gravidade, rot: rand(0, Math.PI * 2),
+          giro: rand(-0.12, 0.12), alongamento: rand(1.2, 3.5)
+        });
+      }
+
+      function criarExplosao() {
+        const { x, y } = centro();
+        const paleta = ['#fff6c7', '#ffd166', '#ff9f1c', '#f72585', '#7b2ff7', '#56cfe1'];
+        particulas = []; aneis = [{ x, y, raio: 8, vida: 1, cor: '#fff2bd', largura: 5 }, { x, y, raio: 5, vida: 1, cor: '#ff9f1c', largura: 2 }];
+        for (let i = 0; i < 230; i++) {
+          const a = (Math.PI * 2 * i / 230) + rand(-0.035, 0.035);
+          const cor = paleta[Math.floor(rand(0, paleta.length))];
+          criarParticula(x, y, a, rand(2.2, 11), cor, rand(1.2, 4.8), rand(0.65, 1.35), rand(0.015, 0.07));
+        }
+        for (let i = 0; i < 60; i++) {
+          criarParticula(x, y, rand(0, Math.PI * 2), rand(0.6, 3.5), '#ffffff', rand(1, 2.3), rand(0.25, 0.6), 0.015);
+        }
+      }
+
+      function criarEnergia() {
+        const { x, y } = centro();
+        particulas = []; aneis = [];
+        for (let i = 0; i < 3; i++) aneis.push({ x, y, raio: 20 + i * 22, vida: 1, cor: ['#70eaff', '#3b82f6', '#c4b5fd'][i], largura: 4 - i * 0.7, atraso: i * 0.12 });
+        for (let i = 0; i < 160; i++) {
+          const a = rand(0, Math.PI * 2);
+          criarParticula(x + Math.cos(a) * rand(20, 90), y + Math.sin(a) * rand(20, 90), a + rand(-0.5, 0.5), rand(1.5, 7), i % 3 ? '#55d8ff' : '#d7c8ff', rand(1, 3.2), rand(0.7, 1.25), 0.008);
+        }
+        raios = Array.from({ length: 9 }, () => criarRaio(x + rand(-100, 100), y + rand(-80, 80), x + rand(-largura * .38, largura * .38), y + rand(-altura * .34, altura * .34)));
+      }
+
+      function criarRaio(x1, y1, x2, y2) {
+        const pontos = [{ x: x1, y: y1 }];
+        const segmentos = 12;
+        for (let i = 1; i < segmentos; i++) {
+          const t = i / segmentos;
+          pontos.push({ x: x1 + (x2 - x1) * t + rand(-22, 22), y: y1 + (y2 - y1) * t + rand(-22, 22) });
+        }
+        pontos.push({ x: x2, y: y2 });
+        return { pontos, vida: rand(0.35, 0.9), brilho: rand(1, 4) };
+      }
+
+      function criarConfete() {
+        particulas = []; aneis = []; raios = [];
+        const cores = ['#ff477e', '#ffd166', '#06d6a0', '#4cc9f0', '#b388ff', '#ffffff'];
+        for (let i = 0; i < 210; i++) {
+          particulas.push({
+            x: rand(-20, largura + 20), y: rand(-altura, -10),
+            vx: rand(-1.6, 1.6), vy: rand(2.2, 7), cor: cores[Math.floor(rand(0, cores.length))],
+            tamanho: rand(4, 10), vida: rand(1.1, 1.9), vidaMax: 1.9,
+            gravidade: 0.012, rot: rand(0, Math.PI * 2), giro: rand(-0.16, 0.16), forma: 'confete'
+          });
+        }
+      }
+
+      function criarNeon() {
+        const { x, y } = centro();
+        particulas = []; raios = [];
+        aneis = Array.from({ length: 5 }, (_, i) => ({ x, y, raio: 18 + i * 13, vida: 1, cor: ['#ff4fd8', '#8b5cf6', '#36d8ff', '#a7f3d0', '#ffffff'][i], largura: 5 - i * .55, atraso: i * .08 }));
+        for (let i = 0; i < 125; i++) {
+          const a = Math.PI * 2 * i / 125;
+          const r = rand(45, 115);
+          criarParticula(x + Math.cos(a) * r, y + Math.sin(a) * r, a + Math.PI / 2, rand(0.8, 3), i % 2 ? '#ff69dc' : '#6be7ff', rand(1.3, 3.1), rand(0.7, 1.25), 0);
+        }
+      }
+
+      function criarFogo() {
+        const { x, y } = centro();
+        particulas = []; aneis = [{ x, y, raio: 10, vida: .9, cor: '#ffb347', largura: 7 }]; raios = [];
+        for (let i = 0; i < 200; i++) {
+          const a = rand(0, Math.PI * 2);
+          const v = rand(1, 7);
+          criarParticula(x + rand(-18, 18), y + rand(-18, 18), a, v, ['#fff2a6', '#ffd166', '#ff8c42', '#f43f5e'][Math.floor(rand(0, 4))], rand(2, 6), rand(.55, 1.25), -0.035);
+        }
+      }
+
+      function iniciarEfeito(tipo) {
+        cancelarEfeito();
+        efeitoAtual = tipo;
+        inicioEfeito = performance.now();
+        duracaoEfeito = tipo === 'confete' ? 3000 : 2450;
+        if (tipo === 'explosao') criarExplosao();
+        else if (tipo === 'energia') criarEnergia();
+        else if (tipo === 'confete') criarConfete();
+        else if (tipo === 'neon') criarNeon();
+        else if (tipo === 'fogo') criarFogo();
+        else { finalizarItem(); return; }
+        rafId = requestAnimationFrame(animarEfeito);
+      }
+
+      function desenharParticulas(progresso) {
+        for (const p of particulas) {
+          p.x += p.vx; p.y += p.vy; p.vy += p.gravidade; p.vx *= 0.992;
+          p.rot += p.giro; p.vida -= 0.012;
+          const alpha = Math.max(0, Math.min(1, p.vida / p.vidaMax));
+          if (alpha <= 0) continue;
+          ctx.save(); ctx.globalAlpha = alpha; ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+          ctx.shadowColor = p.cor; ctx.shadowBlur = p.forma === 'confete' ? 7 : 18;
+          ctx.fillStyle = p.cor;
+          if (p.forma === 'confete') {
+            ctx.fillRect(-p.tamanho / 2, -p.tamanho * .32, p.tamanho, p.tamanho * .64);
+          } else {
+            ctx.beginPath(); ctx.ellipse(0, 0, p.tamanho * p.alongamento, p.tamanho, 0, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      function desenharAneis(progresso) {
+        for (const ring of aneis) {
+          const local = Math.max(0, progresso - (ring.atraso || 0));
+          if (local <= 0) continue;
+          const t = Math.min(1, local / (1 - (ring.atraso || 0)));
+          const ease = 1 - Math.pow(1 - t, 3);
+          const raio = ring.raio + ease * Math.min(largura, altura) * .28;
+          ctx.save(); ctx.globalAlpha = (1 - t) * .95; ctx.strokeStyle = ring.cor;
+          ctx.lineWidth = Math.max(1, ring.largura * (1 - t * .55)); ctx.shadowColor = ring.cor; ctx.shadowBlur = 24;
+          ctx.beginPath(); ctx.arc(ring.x, ring.y, raio, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+        }
+      }
+
+      function desenharRaios(progresso) {
+        if (progresso > .8) return;
+        for (const raio of raios) {
+          ctx.save(); ctx.globalAlpha = Math.max(0, Math.sin(performance.now() / 45) * .35 + .55) * (1 - progresso);
+          ctx.strokeStyle = '#d9f8ff'; ctx.lineWidth = raio.brilho; ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 22;
+          ctx.beginPath(); raio.pontos.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, raio.brilho * .35); ctx.shadowBlur = 8; ctx.stroke(); ctx.restore();
+        }
+      }
+
+      function desenharFlash(progresso) {
+        if (efeitoAtual !== 'explosao' && efeitoAtual !== 'fogo') return;
+        const alpha = Math.max(0, .55 * (1 - progresso * 8));
+        if (alpha <= 0) return;
+        const { x, y } = centro();
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, Math.min(largura, altura) * .22);
+        grad.addColorStop(0, `rgba(255,255,235,${alpha})`);
+        grad.addColorStop(.22, `rgba(255,190,90,${alpha * .55})`);
+        grad.addColorStop(1, 'rgba(255,120,40,0)');
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, largura, altura);
+      }
+
+      function animarEfeito(agora) {
+        const progresso = Math.min(1, (agora - inicioEfeito) / duracaoEfeito);
+        ctx.clearRect(0, 0, largura, altura);
+        ctx.globalCompositeOperation = 'lighter';
+        desenharFlash(progresso);
+        desenharAneis(progresso);
+        desenharRaios(progresso);
+        desenharParticulas(progresso);
+        ctx.globalCompositeOperation = 'source-over';
+        particulas = particulas.filter(p => p.vida > 0 && p.y < altura + 80 && p.x > -100 && p.x < largura + 100);
+        if (progresso < 1 && (particulas.length || aneis.length)) {
+          rafId = requestAnimationFrame(animarEfeito);
+        } else {
+          cancelarEfeito();
+          finalizarItem();
+        }
+      }
+
+      function cancelarEfeito() {
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = 0; particulas = []; aneis = []; raios = []; efeitoAtual = '';
+        ctx.clearRect(0, 0, largura, altura);
+      }
+
+      function limparMidia() {
+        clearTimeout(timerMidia); timerMidia = 0;
+        const frame = midia.querySelector('iframe');
+        if (frame && frame.contentWindow) {
+          frame.contentWindow.postMessage({ type: frame.dataset.messageType || 'arena-overlay', action: 'stop' }, '*');
+        }
+        const video = midia.querySelector('video');
+        if (video) {
+          video.pause(); video.removeAttribute('src'); video.load();
+        }
+        midia.replaceChildren();
+      }
+
+      function finalizarItem() {
+        cancelarEfeito(); limparMidia(); tocando = false;
+        processarFila();
+      }
+
+      function tocarItemBiblioteca(item) {
+        limparMidia(); cancelarEfeito();
+        const pacote = String(item.pacote_id || '').replace(/[^a-z0-9-]/gi, '');
+        const entry = String(item.runtime_entry || '').split('/').map(part => encodeURIComponent(part)).join('/');
+        const messageType = String(item.message_type || 'arena-overlay');
+        const animacaoId = String(item.animacao_id || '');
+        if (!pacote || !entry || !/^[a-zA-Z0-9._-]{3,80}$/.test(messageType) || !/^[a-zA-Z0-9_-]{1,64}$/.test(animacaoId)) {
+          finalizarItem(); return;
+        }
+        const frame = document.createElement('iframe');
+        frame.title = 'Animação da biblioteca';
+        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.referrerPolicy = 'no-referrer';
+        frame.dataset.messageType = messageType;
+        frame.src = `${API_BASE}/media/${encodeURIComponent(pacote)}/${entry}`;
+        frame.addEventListener('load', () => {
+          if (frame.contentWindow) frame.contentWindow.postMessage({ type: messageType, action: 'play', id: animacaoId }, '*');
+        }, { once: true });
+        frame.addEventListener('error', finalizarItem, { once: true });
+        midia.appendChild(frame);
+        const duration = Math.min(30, Math.max(.5, Number(item.duracao) || 4));
+        timerMidia = setTimeout(finalizarItem, Math.ceil(duration * 1000) + 450);
+      }
+
+      function processarFila() {
+        if (tocando || !fila.length) return;
+        tocando = true;
+        const item = fila.shift();
+        if (item.efeito) { iniciarEfeito(item.efeito); return; }
+        if (item.biblioteca) { tocarItemBiblioteca(item); return; }
+        if (!item.arquivo) { finalizarItem(); return; }
+        const url = `${API_BASE}/media/uploads/${encodeURIComponent(item.arquivo)}`;
+        const ext = item.arquivo.split('.').pop().toLowerCase();
+        limparMidia(); cancelarEfeito();
+        if (ext === 'webm' || ext === 'mp4') {
+          const video = document.createElement('video');
+          video.src = url; video.autoplay = true; video.playsInline = true; video.preload = 'auto';
+          video.muted = false; video.controls = false;
+          if (item.modo_vfx) video.classList.add('vfx-screen');
+          video.addEventListener('ended', finalizarItem, { once: true });
+          video.addEventListener('error', finalizarItem, { once: true });
+          midia.appendChild(video);
+          video.play().catch(finalizarItem);
+        } else {
+          const img = document.createElement('img');
+          if (item.modo_vfx) img.classList.add('vfx-screen');
+          img.alt = ''; img.decoding = 'async'; img.src = url;
+          img.addEventListener('error', finalizarItem, { once: true });
+          midia.appendChild(img);
+          timerMidia = setTimeout(finalizarItem, 4500);
+        }
+      }
+
+
+    })();
+  </script>
+</body>
+</html>

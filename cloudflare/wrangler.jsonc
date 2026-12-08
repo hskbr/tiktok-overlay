@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "arena-live-hub-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "vars": { "ENVIRONMENT": "production" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "arena-live-hub-db", "database_id": "COLE_AQUI_O_DATABASE_ID_DO_D1", "migrations_dir": "migrations" }
+  ],
+  "r2_buckets": [
+    { "binding": "PACKAGES", "bucket_name": "arena-live-hub-packages" }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "HUB", "class_name": "OverlayHub" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["OverlayHub"] }
+  ]
+}
