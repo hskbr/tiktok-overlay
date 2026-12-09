@@ -111,7 +111,6 @@ footer b{color:var(--green2)}
 <div class="deck-sizes"><span class="lbl">Tamanho do deck:</span><button class="size active" data-size="8">8 tiles</button><button class="size" data-size="12">12 tiles</button><button class="size" data-size="16">16 tiles</button><button class="primary" id="deckFullscreen">⛶ TELA CHEIA</button><button class="danger" id="clearDeck" style="margin-left:auto">LIMPAR DECK</button></div>
 <div id="deck" class="deck"></div>
 <div id="picker" class="picker-modal hidden"><div class="picker-card"><div class="row" style="justify-content:space-between"><strong id="pickerTitle">Escolher efeito</strong><button id="pickerCancel">✕ FECHAR</button></div><input id="pickerSearch" type="search" placeholder="🔍 Buscar efeito… (ex.: gol, leão, fogo)"><div class="picker-filters" id="pickerFilters"></div><div class="opts" id="pickerOpts"></div></div></div>
-<div id="confirmModal" class="confirm-modal hidden"><div class="confirm-card"><h3 id="confirmTitle">Confirmar</h3><p id="confirmMsg"></p><div class="row"><button id="confirmNo">CANCELAR</button><button id="confirmYes" class="danger">CONFIRMAR</button></div></div></div>
 </section></div>
 <div id="tabLivepix" class="hidden">
 <section class="panel"><h2>LivePix — gatilhos de doação</h2><p class="hint">Quando uma doação Pix chega no LivePix, o efeito do maior valor mínimo menor ou igual à doação dispara no overlay. Desligado, as doações são só registradas, sem disparar efeito.</p>
@@ -124,10 +123,11 @@ footer b{color:var(--green2)}
 <section class="panel"><h2>Testar</h2><div class="row"><input id="lpTestAmount" type="number" min="0" step="0.01" placeholder="Valor R$ (ex.: 20)" style="width:160px"><button id="lpTest">SIMULAR DOAÇÃO</button><span class="hint">Dispara o efeito do valor no overlay, sem registrar doação.</span></div></section>
 <section class="panel"><h2>Últimas doações recebidas</h2><div id="lpEvents" class="hint">Nenhuma doação registrada ainda.</div></section>
 </div>
-<div id="appMsg" class="msg"></div></div></main>
+<div id="appMsg" class="msg"></div><div id="confirmModal" class="confirm-modal hidden"><div class="confirm-card"><h3 id="confirmTitle">Confirmar</h3><p id="confirmMsg"></p><div class="row"><button id="confirmNo">CANCELAR</button><button id="confirmYes" class="danger">CONFIRMAR</button></div></div></div></div></main>
 <footer><b>@sargentini</b> · Arena LIVE Hub — feito para a comunidade.<br>Comunidade independente de fãs de <b>FC Mobile</b>. O mesmo time. A mesma paixão pelo futebol.</footer>
 <script>
 const API=(window.APP_CONFIG?.API_BASE||'').replace(/\/$/,'');let token=localStorage.getItem('arena_admin_token')||'';const $=id=>document.getElementById(id);function headers(){return {'Authorization':'Bearer '+token}}function msg(t,login=false){(login?$('loginMsg'):$('appMsg')).textContent=t}
+window.addEventListener('error',e=>{try{msg('Erro na página: '+e.message)}catch{}});
 async function req(path,opts={}){let r=await fetch(API+path,{...opts,headers:{...headers(),...(opts.headers||{})}});let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||r.statusText);return d}
 async function enter(){if(!API||API.includes('YOUR_ACCOUNT_SUBDOMAIN')){msg('Configure API_BASE em config.js antes de entrar.',true);return}try{await req('/api/auth/me');$('login').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');await loadPackages()}catch(e){token='';localStorage.removeItem('arena_admin_token');$('login').classList.remove('hidden');$('app').classList.add('hidden')}}
 $('loginBtn').onclick=async()=>{try{let r=await fetch(API+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('password').value})});let d=await r.json();if(!r.ok)throw Error(d.error||'Falha no login');token=d.token;localStorage.setItem('arena_admin_token',token);$('password').value='';await enter()}catch(e){msg(e.message,true)}};

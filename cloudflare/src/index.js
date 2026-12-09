@@ -17,7 +17,7 @@ function originAllowed(request, env) {
 }
 function cors(request, env) {
   const origin = request.headers.get("Origin");
-  const headers = { "Vary": "Origin", "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS", "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Package-Name", "Access-Control-Max-Age": "86400" };
+  const headers = { "Vary": "Origin", "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS", "Access-Control-Allow-Headers": "Authorization,Content-Type,X-Package-Name", "Access-Control-Max-Age": "86400" };
   if (origin && originAllowed(request, env)) headers["Access-Control-Allow-Origin"] = origin;
   return headers;
 }
