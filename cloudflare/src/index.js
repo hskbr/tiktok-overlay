@@ -294,6 +294,18 @@ export default {
         ]);
         return json({packages:packages.results||[],animations:(animations.results||[]).map(a=>({...a,animation_id:a.id}))},200,headers);
       }
+      if (url.pathname === "/api/thumb" && request.method === "GET") {
+        const category = String(url.searchParams.get("category") || "");
+        const icon = String(url.searchParams.get("icon") || "").toLowerCase();
+        const EMOJI = {explosao:"💥",energia:"⚡",confete:"🎉",neon:"💍",fogo:"🔥",gol:"⚽","bola-de-fogo":"🔥","gol-de-bicicleta":"🚲",defesa:"🧤","cartao-vermelho":"🟥","bola-na-trave":"🥅",trofeu:"🏆","explosao-da-torcida":"🎇",baleia:"🐳",leao:"🦁",galaxia:"🪐",universo:"🚀",rosa:"🌹",coracao:"💗","coracao-com-as-maos":"🫶","carro-esportivo":"🏎️","gato-rico-bilionario":"🤑","gato-rico-fortuna":"💰","gato-rico-desafio":"🐱","gato-rico-reino":"👑","gato-rico-imperador":"🪙","gato-rico-troco":"🪙"};
+        let e = EMOJI[icon] || "";
+        const cat = category.toLowerCase();
+        if (!e) e = cat.includes("futebol") ? "⚽" : cat.includes("presente") ? "🎁" : cat.includes("desafio") ? "🎯" : cat.includes("nativo") ? "✨" : "✨";
+        const [c1,c2] = cat.includes("presente") ? ["#3b1140","#7c2d12"] : cat.includes("desafio") ? ["#2e2305","#8a6d1a"] : cat.includes("nativo") ? ["#0b2a3d","#1e3a5f"] : ["#0b3d2e","#14532d"];
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320"><defs><radialGradient id="g" cx="50%" cy="42%" r="75%"><stop offset="0%" stop-color="${c2}"/><stop offset="100%" stop-color="${c1}"/></radialGradient></defs><rect width="320" height="320" fill="url(#g)"/><circle cx="160" cy="150" r="86" fill="none" stroke="#ffffff22" stroke-width="2"/><circle cx="160" cy="150" r="64" fill="none" stroke="#ffffff14" stroke-width="2"/><text x="160" y="188" font-size="104" text-anchor="middle">${e}</text></svg>`;
+        const h = new Headers(headers); h.set("content-type","image/svg+xml"); h.set("cache-control","public, max-age=86400");
+        return new Response(svg,{headers:h});
+      }
       if (url.pathname === "/api/trigger" && request.method === "POST") {
         const denied = await requireAdmin(request,env); if (denied) return new Response(denied.body,{status:denied.status,headers:{...Object.fromEntries(denied.headers),...headers}});
         const body = await request.json().catch(()=>({})); let item;
