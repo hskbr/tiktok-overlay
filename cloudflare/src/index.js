@@ -247,7 +247,7 @@ export default {
       const path = rest.join("/");
       const headers = new Headers({ "content-type": object.httpMetadata?.contentType || contentType(path), "cache-control":"public, max-age=86400", "x-content-type-options":"nosniff", "access-control-allow-origin":"*" });
       if (path.toLowerCase().endsWith(".html")) {
-        headers.set("content-security-policy", "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline' 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; frame-ancestors *");
+        headers.set("content-security-policy", "default-src 'none'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline' 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; frame-ancestors *");
         headers.set("cache-control", "public, max-age=3600");
       }
       return new Response(object.body, {headers});

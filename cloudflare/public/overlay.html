@@ -300,7 +300,7 @@
         }
         const frame = document.createElement('iframe');
         frame.title = 'Animação da biblioteca';
-        frame.setAttribute('sandbox', 'allow-scripts');
+        frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
         frame.referrerPolicy = 'no-referrer';
         frame.dataset.messageType = messageType;
         frame.src = `${API_BASE}/media/${encodeURIComponent(pacote)}/${entry}`;
