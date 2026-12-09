@@ -106,6 +106,10 @@ footer b{color:var(--green2)}
 <a class="menu-item" href="/"><span>🏠</span> Nosso corner</a>
 <a class="menu-item" href="/overlay.html"><span>🎬</span> Overlay ao vivo <span>↗</span></a>
 <a class="menu-item active" href="/admin.html"><span>🔐</span> Admin Master <span class="dot"></span></a>
+<div class="menu-label">Módulos do Admin</div>
+<button class="menu-item" id="sideLib" data-side="Biblioteca"><span>📚</span> Biblioteca</button>
+<button class="menu-item" id="sideDeck" data-side="Deck"><span>🎛️</span> Modo Deck</button>
+<button class="menu-item" id="sideLp" data-side="Livepix"><span>💸</span> LivePix</button>
 <div class="menu-label">Dentro e fora do jogo</div>
 <div class="pitch"><div class="tag">⚽ Dentro e fora do jogo.</div><p>O mesmo time.<br>A mesma paixão pelo futebol.</p><span class="fc-badge">FC MOBILE</span></div>
 <div class="side-foot"><div class="avatar">S</div><div><b>@sargentini</b><small>Feito para a comunidade</small></div></div>
@@ -139,7 +143,7 @@ footer b{color:var(--green2)}
 const API=(window.APP_CONFIG?.API_BASE||'').replace(/\/$/,'');let token=localStorage.getItem('arena_admin_token')||'';const $=id=>document.getElementById(id);function headers(){return {'Authorization':'Bearer '+token}}function msg(t,login=false){(login?$('loginMsg'):$('appMsg')).textContent=t}
 window.addEventListener('error',e=>{try{msg('Erro na página: '+e.message)}catch{}});
 async function req(path,opts={}){let r=await fetch(API+path,{...opts,headers:{...headers(),...(opts.headers||{})}});let d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error||r.statusText);return d}
-async function enter(){if(!API||API.includes('YOUR_ACCOUNT_SUBDOMAIN')){msg('Configure API_BASE em config.js antes de entrar.',true);return}try{await req('/api/auth/me');$('login').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');await loadPackages()}catch(e){token='';localStorage.removeItem('arena_admin_token');$('login').classList.remove('hidden');$('app').classList.add('hidden')}}
+async function enter(){if(!API||API.includes('YOUR_ACCOUNT_SUBDOMAIN')){msg('Configure API_BASE em config.js antes de entrar.',true);return}try{await req('/api/auth/me');$('login').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');await loadPackages();applyHash()}catch(e){token='';localStorage.removeItem('arena_admin_token');$('login').classList.remove('hidden');$('app').classList.add('hidden')}}
 $('loginBtn').onclick=async()=>{try{let r=await fetch(API+'/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('password').value})});let d=await r.json();if(!r.ok)throw Error(d.error||'Falha no login');token=d.token;localStorage.setItem('arena_admin_token',token);$('password').value='';await enter()}catch(e){msg(e.message,true)}};
 $('logout').onclick=()=>{token='';localStorage.removeItem('arena_admin_token');location.reload()};
 async function loadPackages(){let d=await req('/api/admin/packages');let el=$('packages');el.innerHTML='';if(!d.packages.length){el.textContent='Nenhum pacote publicado.';return}d.packages.forEach(p=>{let row=document.createElement('div');row.className='pkg';let info=document.createElement('div');let b=document.createElement('strong');b.textContent=p.name;let small=document.createElement('div');small.className='muted';small.textContent=`${p.animation_count} efeitos · v${p.version} · ${p.id}`;info.append(b,small);let del=document.createElement('button');del.className='danger';del.textContent='REMOVER';del.onclick=async()=>{if(!confirm('Remover este pacote da biblioteca global?'))return;try{await req('/api/admin/packages/'+encodeURIComponent(p.id),{method:'DELETE'});await loadPackages();msg('Pacote removido.')}catch(e){msg(e.message)}};row.append(info,del);el.append(row)})}
@@ -282,7 +286,12 @@ $('deckFullscreen').onclick=async()=>{
 };
 document.addEventListener('fullscreenchange',()=>{const b=$('deckFullscreen');if(b)b.textContent=document.fullscreenElement?'✕ SAIR DA TELA CHEIA':'⛶ TELA CHEIA'});
 $('pickerCancel').onclick=()=>$('picker').classList.add('hidden');
-function showTab(name){for(const t of ['Biblioteca','Deck','Livepix'])$('tab'+t).classList.add('hidden');for(const b of ['Lib','Deck','Lp'])$('tabBtn'+b).classList.remove('active');$('tab'+name).classList.remove('hidden');$('tabBtn'+(name==='Biblioteca'?'Lib':name==='Deck'?'Deck':'Lp')).classList.add('active')}
+function showTab(name){for(const t of ['Biblioteca','Deck','Livepix'])$('tab'+t).classList.add('hidden');for(const b of ['Lib','Deck','Lp'])$('tabBtn'+b).classList.remove('active');$('tab'+name).classList.remove('hidden');$('tabBtn'+(name==='Biblioteca'?'Lib':name==='Deck'?'Deck':'Lp')).classList.add('active');document.querySelectorAll('[data-side]').forEach(b=>b.classList.toggle('active',b.dataset.side===name));history.replaceState(null,'','#'+name.toLowerCase())}
+function applyHash(){const h=location.hash.replace('#','');if(h==='deck'){showTab('Deck');loadDeckEffects()}else if(h==='livepix'){showTab('Livepix');loadLivepix()}else if(h==='biblioteca'){showTab('Biblioteca')}}
+window.addEventListener('hashchange',()=>{if(!$('app').classList.contains('hidden'))applyHash()});
+$('sideLib').onclick=()=>showTab('Biblioteca');
+$('sideDeck').onclick=()=>{showTab('Deck');loadDeckEffects()};
+$('sideLp').onclick=()=>{showTab('Livepix');loadLivepix()};
 $('tabBtnLib').onclick=()=>showTab('Biblioteca');
 $('tabBtnDeck').onclick=()=>{showTab('Deck');loadDeckEffects()};
 $('tabBtnLp').onclick=()=>{showTab('Livepix');loadLivepix()};
