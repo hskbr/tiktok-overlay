@@ -379,6 +379,7 @@ export default {
         const label = String(b.label||"").slice(0,80) || null;
         const enabled = b.enabled === false || b.enabled === 0 ? 0 : 1;
         const r = await env.DB.prepare("INSERT INTO livepix_triggers (min_amount_cents,kind,effect,package_id,animation_id,label,enabled,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(minCents,kind,effect,packageId,animationId,label,enabled,new Date().toISOString()).run();
+        await env.DB.prepare("INSERT INTO admin_audit (action,package_id,created_at) VALUES (?,?,?)").bind("livepix.trigger.create","livepix-trigger:"+r.meta.last_row_id,new Date().toISOString()).run();
         return json({trigger:{id:r.meta.last_row_id,min_amount_cents:minCents,kind,effect,package_id:packageId,animation_id:animationId,label,enabled}},201,headers);
       }
       const lpMatch = url.pathname.match(/^\/api\/admin\/livepix\/triggers\/(\d+)$/);
@@ -387,6 +388,7 @@ export default {
         const id = Number(lpMatch[1]);
         if (request.method === "DELETE") {
           const r = await env.DB.prepare("DELETE FROM livepix_triggers WHERE id=?").bind(id).run();
+          if (r.meta.changes) await env.DB.prepare("INSERT INTO admin_audit (action,package_id,created_at) VALUES (?,?,?)").bind("livepix.trigger.delete","livepix-trigger:"+id,new Date().toISOString()).run();
           return r.meta.changes ? json({deleted:true},200,headers) : json({error:"Gatilho não encontrado."},404,headers);
         }
         const b = await request.json().catch(()=>({}));
@@ -399,6 +401,7 @@ export default {
         const label = String(b.label||"").slice(0,80) || null;
         const enabled = b.enabled === false || b.enabled === 0 ? 0 : 1;
         const r = await env.DB.prepare("UPDATE livepix_triggers SET min_amount_cents=?,kind=?,effect=?,package_id=?,animation_id=?,label=?,enabled=? WHERE id=?").bind(minCents,kind,effect,packageId,animationId,label,enabled,id).run();
+        if (r.meta.changes) await env.DB.prepare("INSERT INTO admin_audit (action,package_id,created_at) VALUES (?,?,?)").bind("livepix.trigger.update","livepix-trigger:"+id,new Date().toISOString()).run();
         return r.meta.changes ? json({updated:true},200,headers) : json({error:"Gatilho não encontrado."},404,headers);
       }
       if (url.pathname === "/api/admin/livepix/test" && request.method === "POST") {
