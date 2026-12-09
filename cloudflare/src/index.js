@@ -257,6 +257,13 @@ export default {
     if (url.pathname.startsWith("/api/") && !originAllowed(request, env)) return json({error:"Origem não autorizada."},403,headers);
     try {
       if (url.pathname === "/api/health") return json({ok:true,service:"arena-live-hub-api",database:!!env.DB,storage:!!env.PACKAGES,realtime:!!env.HUB},200,headers);
+      if (url.pathname === "/api/status" && request.method === "GET") {
+        const denied = await requireAdmin(request,env); if (denied) return new Response(denied.body,{status:denied.status,headers:{...Object.fromEntries(denied.headers),...headers}});
+        const id = env.HUB.idFromName("global-overlay");
+        const r = await env.HUB.get(id).fetch("https://hub.internal/__status");
+        const d = await r.json().catch(()=>({sockets:0}));
+        return json({overlay_online:(d.sockets||0)>0,overlays:d.sockets||0},200,headers);
+      }
       if (url.pathname === "/api/auth/login" && request.method === "POST") {
         if (!env.ADMIN_PASSWORD || !env.SESSION_SECRET) return json({error:"O administrador ainda não foi configurado no Cloudflare."},503,headers);
         const ip = request.headers.get("CF-Connecting-IP") || "unknown"; const ipHash = await sha256(ip);
@@ -323,6 +330,7 @@ export default {
         if (!(await livepixVerify(request, env, raw))) return json({error:"Não autorizado."},401,headers);
         const resourceId = String(body?.resource?.id || body?.donation?.id || body?.data?.id || body?.id || crypto.randomUUID());
         const type = String(body?.resource?.type || body?.event || body?.type || "payment");
+        if (type !== "payment" && type !== "new") return json({message:"Evento ignorado.", ignored:type},200,headers);
         const seen = await env.DB.prepare("SELECT id FROM livepix_events WHERE id=?").bind(resourceId).first();
         if (seen) return json({message:"Event processed successfully",duplicate:true},200,headers);
         const enabledRow = await env.DB.prepare("SELECT value FROM settings WHERE key='livepix_enabled'").first();
@@ -439,6 +447,7 @@ export class OverlayHub {
       pair[1].serializeAttachment({role:"overlay"});
       return new Response(null,{status:101,webSocket:pair[0]});
     }
+    if (url.pathname === "/__status") return json({sockets:this.state.getWebSockets().length},200);
     if (url.pathname === "/broadcast" && request.method === "POST") {
       const payload = await request.json(); const data = JSON.stringify(payload);
       let sent = 0;
