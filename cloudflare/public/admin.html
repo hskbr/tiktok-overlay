@@ -81,6 +81,17 @@ button.danger{background:#991b1b;border:0}
 .confirm-card h3{margin:0 0 8px;font-size:17px}
 .confirm-card p{color:var(--muted);font-size:13px;line-height:1.6;margin:0 0 16px}
 .confirm-card .row{justify-content:flex-end}
+.lp-actions{display:flex;align-items:center;gap:6px;flex:none}
+.lp-icon{width:38px;height:38px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:17px;border-radius:10px}
+.switch{position:relative;display:inline-block;width:46px;height:26px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch .sl{position:absolute;inset:0;background:#243b30;border:1px solid var(--line);border-radius:999px;cursor:pointer;transition:.2s}
+.switch .sl:before{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;background:#8fae9c;border-radius:50%;transition:.2s}
+.switch input:checked + .sl{background:var(--green)}
+.switch input:checked + .sl:before{transform:translateX(20px);background:#fff}
+.lp-edit{margin:0 0 12px;padding:12px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lp-edit input[type=number]{width:130px}
+.lp-edit input[type=text]{flex:1;min-width:160px}
 #deck .fs-exit{display:none}
 #deck:fullscreen .fs-exit{display:block;position:fixed;top:10px;right:10px;z-index:5;background:#07130fd9;border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px 14px;font-weight:800;cursor:pointer}
 a{color:#9cc1ff}
@@ -117,8 +128,8 @@ footer b{color:var(--green2)}
 <div class="row"><code id="lpWebhookUrl">https://arena-live-hub-api.arena-live-hub.workers.dev/api/webhooks/livepix</code><button id="lpCopyUrl">COPIAR URL DO WEBHOOK</button></div>
 <p class="hint">Cole essa URL em LivePix → Configurações → API → URL de notificações, acrescentando <code>?key=CHAVE</code> no final (a chave está no arquivo de configuração do LivePix que acompanha o projeto).</p></section>
 <section class="panel"><h2>Gatilhos por valor</h2><div id="lpTriggers" class="hint">Carregando…</div>
-<form id="lpForm" class="row" style="flex-wrap:wrap"><input id="lpMin" type="number" min="0" step="0.01" placeholder="Valor mínimo R$" required style="width:130px"><button type="button" id="lpEffectBtn">🎬 Escolher efeito…</button><input id="lpLabel" type="text" placeholder="Rótulo (ex.: R$ 20 · Explosão)" style="flex:1;min-width:180px"><button type="submit" id="lpSave" class="primary">ADICIONAR GATILHO</button><button type="button" id="lpCancelEdit" hidden>CANCELAR EDIÇÃO</button></form>
-<p class="hint">Editar: toque em EDITAR num gatilho, ajuste os campos e salve. Desligar um gatilho individual impede só ele de disparar.</p></section>
+<form id="lpForm" class="row" style="flex-wrap:wrap"><input id="lpMin" type="number" min="0" step="0.01" placeholder="Valor mínimo R$" required style="width:130px"><button type="button" id="lpEffectBtn">🎬 Escolher efeito…</button><input id="lpLabel" type="text" placeholder="Rótulo (ex.: R$ 20 · Explosão)" style="flex:1;min-width:180px"><button type="submit" id="lpSave" class="primary">ADICIONAR GATILHO</button></form>
+<p class="hint">Editar: toque no lápis ✎ de um gatilho para editar logo abaixo dele. O interruptor liga e desliga cada gatilho.</p></section>
 <section class="panel"><h2>Testar</h2><div class="row"><input id="lpTestAmount" type="number" min="0" step="0.01" placeholder="Valor R$ (ex.: 20)" style="width:160px"><button id="lpTest">SIMULAR DOAÇÃO</button><span class="hint">Dispara o efeito do valor no overlay, sem registrar doação.</span></div></section>
 <section class="panel"><h2>Últimas doações recebidas</h2><div id="lpEvents" class="hint">Nenhuma doação registrada ainda.</div></section>
 </div>
@@ -222,11 +233,11 @@ function renderPickerOpts(){
     if(x.preview){const img=document.createElement('img');img.src=API+'/media/'+encodeURIComponent(x.package_id)+'/'+x.preview.split('/').map(encodeURIComponent).join('/');img.alt='';b.appendChild(img)}
     const nm=document.createElement('strong');nm.textContent=x.name;
     const sm=document.createElement('small');sm.textContent=x.category;b.append(nm,sm);
-    b.onclick=()=>{if(pickerMode==='livepix'){lpSelectedEffect={kind:x.kind,name:x.name,category:x.category,package_id:x.package_id,animation_id:x.animation_id,effect:x.effect};$('lpEffectBtn').textContent='🎬 '+x.name+' · '+x.category;$('picker').classList.add('hidden');return}deck.slots[pickingSlot]={kind:x.kind,name:x.name,category:x.category,package_id:x.package_id,animation_id:x.animation_id,effect:x.effect,preview:x.preview};saveDeck();$('picker').classList.add('hidden');renderDeck();msg('Tile '+(pickingSlot+1)+' configurado: '+x.name)};
+    b.onclick=()=>{if(pickerMode==='livepix'){if(pickerPickCb)pickerPickCb(x);else{lpSelectedEffect={kind:x.kind,name:x.name,category:x.category,package_id:x.package_id,animation_id:x.animation_id,effect:x.effect};$('lpEffectBtn').textContent='🎬 '+x.name+' · '+x.category}$('picker').classList.add('hidden');return}deck.slots[pickingSlot]={kind:x.kind,name:x.name,category:x.category,package_id:x.package_id,animation_id:x.animation_id,effect:x.effect,preview:x.preview};saveDeck();$('picker').classList.add('hidden');renderDeck();msg('Tile '+(pickingSlot+1)+' configurado: '+x.name)};
     opts.appendChild(b);
   });
 }
-let pickerMode='deck';
+let pickerMode='deck',pickerPickCb=null;
 function showPicker(title){
   pickerCategory='Todos';pickerQuery='';$('pickerSearch').value='';
   $('pickerTitle').textContent=title;
@@ -240,9 +251,9 @@ function openPicker(i){
   pickerMode='deck';pickingSlot=i;
   showPicker('Escolher efeito para o tile '+(i+1));
 }
-async function openLpPicker(){
+async function openLpPicker(cb){
   if(!deckEffects||!deckEffects.length)await loadDeckEffects();
-  pickerMode='livepix';
+  pickerMode='livepix';pickerPickCb=cb||null;
   showPicker('Escolher efeito do gatilho');
 }
 $('pickerSearch').oninput=e=>{pickerQuery=e.target.value;renderPickerOpts()};
@@ -276,7 +287,7 @@ $('tabBtnLib').onclick=()=>showTab('Biblioteca');
 $('tabBtnDeck').onclick=()=>{showTab('Deck');loadDeckEffects()};
 $('tabBtnLp').onclick=()=>{showTab('Livepix');loadLivepix()};
 /* ===== LivePix ===== */
-let lpEditingId=null, lpTriggers=[];
+let lpTriggers=[];
 async function loadLivepix(){try{let s=await req('/api/admin/livepix/settings');$('lpEnabled').checked=!!s.enabled;$('lpEnabledLabel').textContent=s.enabled?'Gatilhos ativados':'Gatilhos desligados';$('lpStatus').textContent=s.enabled?'Recebendo doações':'Pausado — doações só serão registradas'}catch(e){msg(e.message)}if(!deckEffects||!deckEffects.length)await loadDeckEffects();await loadLpTriggers();await loadLpEvents()}
 $('lpEnabled').onchange=async()=>{try{let s=await req('/api/admin/livepix/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:$('lpEnabled').checked})});$('lpEnabledLabel').textContent=s.enabled?'Gatilhos ativados':'Gatilhos desligados';$('lpStatus').textContent=s.enabled?'Recebendo doações':'Pausado — doações só serão registradas';msg(s.enabled?'Gatilhos LivePix ativados.':'Gatilhos LivePix desligados.')}catch(e){msg(e.message);$('lpEnabled').checked=!$('lpEnabled').checked}};
 $('lpCopyUrl').onclick=async()=>{try{await navigator.clipboard.writeText($('lpWebhookUrl').textContent);msg('URL do webhook copiada. Lembre de acrescentar ?key=CHAVE no LivePix.')}catch{msg('Não foi possível copiar. Selecione a URL manualmente.',true)}};
@@ -284,10 +295,23 @@ $('lpEffectBtn').onclick=()=>openLpPicker();
 let lpSelectedEffect=null;
 function lpEffectParts(){if(!lpSelectedEffect)return null;if(lpSelectedEffect.kind==='native')return{kind:'native',effect:lpSelectedEffect.effect};return{kind:'library',package_id:lpSelectedEffect.package_id,animation_id:lpSelectedEffect.animation_id}}
 function lpEffectName(t){let f=(deckEffects||[]).find(x=>x.kind===t.kind&&(t.kind==='native'?x.effect===t.effect:x.package_id===t.package_id&&x.animation_id===t.animation_id));return f?f.name:(t.effect||t.animation_id||'')}
-async function loadLpTriggers(){try{let d=await req('/api/admin/livepix/triggers');lpTriggers=d.triggers||[];let el=$('lpTriggers');el.innerHTML='';if(!lpTriggers.length){el.textContent='Nenhum gatilho. Adicione o primeiro abaixo.';return}lpTriggers.forEach(t=>{let row=document.createElement('div');row.className='pkg';let info=document.createElement('div');let b=document.createElement('strong');b.textContent=(t.label||('R$ '+(t.min_amount_cents/100).toFixed(2).replace('.',',')));let small=document.createElement('div');small.className='muted';small.textContent=`A partir de R$ ${(t.min_amount_cents/100).toFixed(2).replace('.',',')} → ${lpEffectName(t)} · ${t.enabled?'ativo':'desligado'}`;info.append(b,small);let tog=document.createElement('button');tog.textContent=t.enabled?'DESLIGAR':'LIGAR';tog.onclick=async()=>{try{await req('/api/admin/livepix/triggers/'+t.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...t,enabled:t.enabled?0:1})});await loadLpTriggers();msg('Gatilho atualizado.')}catch(e){msg(e.message)}};let ed=document.createElement('button');ed.textContent='EDITAR';ed.onclick=()=>{lpEditingId=t.id;$('lpMin').value=(t.min_amount_cents/100).toFixed(2);$('lpLabel').value=t.label||'';lpSelectedEffect={kind:t.kind,effect:t.effect,package_id:t.package_id,animation_id:t.animation_id};$('lpEffectBtn').textContent='🎬 '+lpEffectName(t);$('lpSave').textContent='SALVAR ALTERAÇÕES';$('lpCancelEdit').hidden=false;$('lpMin').focus()};let del=document.createElement('button');del.className='danger';del.textContent='APAGAR';del.onclick=()=>{askConfirm('Apagar gatilho?','O gatilho "'+(t.label||lpEffectName(t))+'" será removido. Doações já registradas não são apagadas.',async()=>{try{await req('/api/admin/livepix/triggers/'+t.id,{method:'DELETE'});await loadLpTriggers();msg('Gatilho apagado.')}catch(e){msg(e.message)}})};let acts=document.createElement('div');acts.className='row';acts.append(tog,ed,del);row.append(info,acts);el.append(row)})}catch(e){$('lpTriggers').textContent=e.message}}
-$('lpForm').onsubmit=async(e)=>{e.preventDefault();let parts=lpEffectParts();if(!parts){msg('Escolha um efeito para o gatilho.',true);return}let body={min_amount_cents:Math.round(Number($('lpMin').value)*100),...parts,label:$('lpLabel').value.trim()||null,enabled:1};try{if(lpEditingId){await req('/api/admin/livepix/triggers/'+lpEditingId,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});msg('Gatilho atualizado.')}else{await req('/api/admin/livepix/triggers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});msg('Gatilho adicionado.')}lpResetForm();await loadLpTriggers()}catch(err){msg(err.message)}};
-function lpResetForm(){lpEditingId=null;lpSelectedEffect=null;$('lpEffectBtn').textContent='🎬 Escolher efeito…';$('lpForm').reset();$('lpSave').textContent='ADICIONAR GATILHO';$('lpCancelEdit').hidden=true}
-$('lpCancelEdit').onclick=lpResetForm;
+async function loadLpTriggers(){try{let d=await req('/api/admin/livepix/triggers');lpTriggers=d.triggers||[];let el=$('lpTriggers');el.innerHTML='';if(!lpTriggers.length){el.textContent='Nenhum gatilho. Adicione o primeiro abaixo.';return}lpTriggers.forEach(t=>{let wrap=document.createElement('div');let row=document.createElement('div');row.className='pkg';let info=document.createElement('div');let b=document.createElement('strong');b.textContent=(t.label||('R$ '+(t.min_amount_cents/100).toFixed(2).replace('.',',')));let small=document.createElement('div');small.className='muted';small.textContent=`A partir de R$ ${(t.min_amount_cents/100).toFixed(2).replace('.',',')} → ${lpEffectName(t)} · ${t.enabled?'ativo':'desligado'}`;info.append(b,small);let acts=document.createElement('div');acts.className='lp-actions';let sw=document.createElement('label');sw.className='switch';sw.title=t.enabled?'Desligar gatilho':'Ligar gatilho';let cb=document.createElement('input');cb.type='checkbox';cb.checked=!!t.enabled;let sl=document.createElement('span');sl.className='sl';sw.append(cb,sl);cb.onchange=async()=>{try{await req('/api/admin/livepix/triggers/'+t.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({...t,enabled:cb.checked?1:0})});await loadLpTriggers();msg(cb.checked?'Gatilho ligado.':'Gatilho desligado.')}catch(e){msg(e.message);cb.checked=!cb.checked}};let ed=document.createElement('button');ed.className='lp-icon';ed.textContent='✎';ed.title='Editar gatilho';ed.onclick=()=>toggleLpEdit(t,wrap);let del=document.createElement('button');del.className='lp-icon danger';del.textContent='🗑';del.title='Apagar gatilho';del.onclick=()=>{askConfirm('Apagar gatilho?','O gatilho "'+(t.label||lpEffectName(t))+'" será removido. Doações já registradas não são apagadas.',async()=>{try{await req('/api/admin/livepix/triggers/'+t.id,{method:'DELETE'});await loadLpTriggers();msg('Gatilho apagado.')}catch(e){msg(e.message)}})};acts.append(sw,ed,del);row.append(info,acts);wrap.append(row);el.append(wrap)})}catch(e){$('lpTriggers').textContent=e.message}}
+function toggleLpEdit(t,wrap){
+  let old=wrap.querySelector('.lp-edit');if(old){old.remove();return}
+  document.querySelectorAll('.lp-edit').forEach(e=>e.remove());
+  let editEffect={kind:t.kind,effect:t.effect,package_id:t.package_id,animation_id:t.animation_id};
+  let f=document.createElement('div');f.className='lp-edit';
+  let min=document.createElement('input');min.type='number';min.min='0';min.step='0.01';min.value=(t.min_amount_cents/100).toFixed(2);min.placeholder='Valor mínimo R$';
+  let effBtn=document.createElement('button');effBtn.type='button';effBtn.textContent='🎬 '+lpEffectName(t);
+  effBtn.onclick=()=>openLpPicker(x=>{editEffect={kind:x.kind,effect:x.effect,package_id:x.package_id,animation_id:x.animation_id};effBtn.textContent='🎬 '+x.name+' · '+x.category});
+  let lab=document.createElement('input');lab.type='text';lab.value=t.label||'';lab.placeholder='Rótulo (ex.: R$ 20 · Explosão)';
+  let save=document.createElement('button');save.className='primary';save.textContent='SALVAR';
+  save.onclick=async()=>{let parts=editEffect.kind==='native'?{kind:'native',effect:editEffect.effect}:{kind:'library',package_id:editEffect.package_id,animation_id:editEffect.animation_id};let body={min_amount_cents:Math.round(Number(min.value)*100),...parts,label:lab.value.trim()||null,enabled:t.enabled?1:0};try{await req('/api/admin/livepix/triggers/'+t.id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});msg('Gatilho atualizado.');await loadLpTriggers()}catch(e){msg(e.message)}};
+  let cancel=document.createElement('button');cancel.textContent='CANCELAR';cancel.onclick=()=>f.remove();
+  f.append(min,effBtn,lab,save,cancel);wrap.append(f);min.focus();
+}
+$('lpForm').onsubmit=async(e)=>{e.preventDefault();let parts=lpEffectParts();if(!parts){msg('Escolha um efeito para o gatilho.',true);return}let body={min_amount_cents:Math.round(Number($('lpMin').value)*100),...parts,label:$('lpLabel').value.trim()||null,enabled:1};try{await req('/api/admin/livepix/triggers',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});msg('Gatilho adicionado.');lpResetForm();await loadLpTriggers()}catch(err){msg(err.message)}};
+function lpResetForm(){lpSelectedEffect=null;$('lpEffectBtn').textContent='🎬 Escolher efeito…';$('lpForm').reset()}
 $('lpTest').onclick=async()=>{let v=Number($('lpTestAmount').value);if(!Number.isFinite(v)||v<0){msg('Informe um valor para simular.',true);return}try{let d=await req('/api/admin/livepix/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount_cents:Math.round(v*100)})});msg('Simulação enviada: '+(d.tier.label||'efeito')+' para R$ '+v.toFixed(2).replace('.',','))}catch(e){msg(e.message)}};
 async function loadLpEvents(){try{let d=await req('/api/admin/livepix/events');let el=$('lpEvents');el.innerHTML='';if(!d.events.length){el.textContent='Nenhuma doação registrada ainda.';return}d.events.forEach(ev=>{let row=document.createElement('div');row.className='pkg';let info=document.createElement('div');let b=document.createElement('strong');b.textContent=(ev.donor||'Doador anônimo')+' · '+(ev.amount_cents!=null?('R$ '+(ev.amount_cents/100).toFixed(2).replace('.',',')):'valor não informado');let small=document.createElement('div');small.className='muted';small.textContent=(ev.effect_sent||'sem efeito')+' · '+new Date(ev.created_at).toLocaleString('pt-BR');info.append(b,small);row.append(info);el.append(row)})}catch(e){$('lpEvents').textContent=e.message}}
 renderDeckSizes();renderDeck();
