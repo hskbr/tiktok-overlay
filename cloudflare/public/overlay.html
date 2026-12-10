@@ -25,8 +25,8 @@
       position: absolute; inset: 0; display: grid; place-items: center;
       width: 100%; height: 100%; pointer-events: none;
     }
-    #midia iframe {
-      position:absolute; inset:0; width:100%; height:100%; border:0; background:transparent; pointer-events:none;
+    #midia canvas {
+      position:absolute; inset:0; width:100%; height:100%; display:block; background:transparent; pointer-events:none;
     }
     #midia video, #midia img {
       display: block; max-width: 100%; max-height: 100%; width: auto; height: auto;
@@ -76,6 +76,8 @@
       let tocando = false;
       let rafId = 0;
       let timerMidia = 0;
+      let pkgEntry = '', pkgType = '', pkgScript = null;
+      const pkgCache = new Map();
       let particulas = [];
       let aneis = [];
       let raios = [];
@@ -273,15 +275,12 @@
 
       function limparMidia() {
         clearTimeout(timerMidia); timerMidia = 0;
-        const frame = midia.querySelector('iframe');
-        if (frame && frame.contentWindow) {
-          frame.contentWindow.postMessage({ type: frame.dataset.messageType || 'arena-overlay', action: 'stop' }, '*');
-        }
-        const video = midia.querySelector('video');
-        if (video) {
-          video.pause(); video.removeAttribute('src'); video.load();
-        }
-        midia.replaceChildren();
+        try { if (window.ArenaOverlay && window.ArenaOverlay.stop) window.ArenaOverlay.stop(); } catch (e) {}
+        if (pkgType) { try { window.dispatchEvent(new MessageEvent('message', { data: { type: pkgType, action: 'stop' }, source: window })); } catch (e) {} }
+        midia.querySelectorAll('video,img').forEach(el => {
+          if (el.tagName === 'VIDEO') { el.pause(); el.removeAttribute('src'); el.load(); }
+          el.remove();
+        });
       }
 
       function finalizarItem() {
@@ -289,7 +288,7 @@
         processarFila();
       }
 
-      function tocarItemBiblioteca(item) {
+      async function tocarItemBiblioteca(item) {
         limparMidia(); cancelarEfeito();
         const pacote = String(item.pacote_id || '').replace(/[^a-z0-9-]/gi, '');
         const entry = String(item.runtime_entry || '').split('/').map(part => encodeURIComponent(part)).join('/');
@@ -298,19 +297,41 @@
         if (!pacote || !entry || !/^[a-zA-Z0-9._-]{3,80}$/.test(messageType) || !/^[a-zA-Z0-9_-]{1,64}$/.test(animacaoId)) {
           finalizarItem(); return;
         }
-        const frame = document.createElement('iframe');
-        frame.title = 'Animação da biblioteca';
-        frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-        frame.referrerPolicy = 'no-referrer';
-        frame.dataset.messageType = messageType;
-        frame.src = `${API_BASE}/media/${encodeURIComponent(pacote)}/${entry}`;
-        frame.addEventListener('load', () => {
-          if (frame.contentWindow) frame.contentWindow.postMessage({ type: messageType, action: 'play', id: animacaoId }, '*');
-        }, { once: true });
-        frame.addEventListener('error', finalizarItem, { once: true });
-        midia.appendChild(frame);
-        const duration = Math.min(30, Math.max(.5, Number(item.duracao) || 4));
-        timerMidia = setTimeout(finalizarItem, Math.ceil(duration * 1000) + 450);
+        const key = pacote + '/' + entry;
+        try {
+          if (pkgEntry !== key) {
+            if (pkgScript) { pkgScript.remove(); pkgScript = null; }
+            midia.replaceChildren();
+            let parts = pkgCache.get(key);
+            if (!parts) {
+              const r = await fetch(`${API_BASE}/media/${encodeURIComponent(pacote)}/${entry}`);
+              if (!r.ok) throw new Error('player HTTP ' + r.status);
+              const doc = await r.text();
+              const sm = doc.match(/<script>([\s\S]*?)<\/script>/i);
+              const bm = doc.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+              if (!sm) throw new Error('player sem script');
+              parts = { body: bm ? bm[1].replace(/<script>[\s\S]*?<\/script>/gi, '') : '', code: sm[1] };
+              pkgCache.set(key, parts);
+            }
+            if (parts.body) midia.insertAdjacentHTML('beforeend', parts.body);
+            const s = document.createElement('script');
+            s.id = 'pkgPlayer';
+            s.textContent = '{\n' + parts.code + '\n}';
+            document.body.appendChild(s);
+            pkgScript = s; pkgEntry = key; pkgType = messageType;
+          }
+          let played = false;
+          if (window.ArenaOverlay && typeof window.ArenaOverlay.play === 'function') {
+            try { played = window.ArenaOverlay.play(animacaoId) === true; } catch (e) {}
+          }
+          if (!played) {
+            window.dispatchEvent(new MessageEvent('message', { data: { type: messageType, action: 'play', id: animacaoId }, source: window }));
+            played = true;
+          }
+          if (!played) { finalizarItem(); return; }
+          const duration = Math.min(30, Math.max(.5, Number(item.duracao) || 4));
+          timerMidia = setTimeout(finalizarItem, Math.ceil(duration * 1000) + 450);
+        } catch (e) { finalizarItem(); }
       }
 
       function processarFila() {
